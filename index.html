@@ -1,0 +1,2420 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Монголын Нууц Товчоо 3D — Бодит Талын Баатар</title>
+  <style>
+    :root {
+      --bg: #0c0906;
+      --panel: rgba(20, 15, 10, 0.86);
+      --gold: #e2b14c;
+      --gold-bright: #ffd97d;
+      --crimson: #b3322a;
+      --text: #f5ebd6;
+      --muted: #b8a382;
+      --border: rgba(226, 177, 76, 0.42);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    #wrap { position: relative; width: 100vw; height: 100vh; }
+    canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+    .hud-top {
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .hud-box {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+      backdrop-filter: blur(8px);
+    }
+    .bars-group { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; }
+    .bar-track {
+      flex: 1; height: 10px; background: rgba(255,255,255,0.1);
+      border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12);
+    }
+    .bar-fill-hp { height: 100%; background: linear-gradient(90deg, #7a1a14, #d94040, #ff6b5b); transition: width 0.15s; }
+    .bar-fill-st { height: 100%; background: linear-gradient(90deg, #8a5c14, #d4942a, #ffd166); transition: width 0.1s; }
+    .hud-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; flex-shrink: 0;
+    }
+    .hud-icon svg { width: 100%; height: 100%; }
+
+    .obj-box { text-align: center; max-width: 430px; }
+    .obj-stage { font-family: Georgia, serif; font-size: 0.94rem; font-weight: 700; color: var(--gold-bright); }
+    .obj-text { font-size: 0.83rem; color: var(--text); margin-top: 2px; }
+
+    .hud-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .hud-btn {
+      background: rgba(226, 177, 76, 0.15);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .hud-btn:hover { background: rgba(226, 177, 76, 0.32); }
+
+    .boss-bar-wrap {
+      position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
+      width: min(440px, 86vw);
+      background: var(--panel);
+      border: 1px solid rgba(227, 87, 75, 0.75);
+      border-radius: 10px; padding: 8px 12px; z-index: 10; display: none;
+    }
+    .boss-bar-wrap.show { display: block; }
+    .boss-name {
+      font-family: Georgia, serif; font-size: 0.85rem; color: #ffb4ad;
+      font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between;
+    }
+
+    .hud-bottom {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 10px; z-index: 10; pointer-events: none;
+    }
+    .skill-slot {
+      pointer-events: auto; position: relative;
+      background: var(--panel); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; min-width: 92px;
+      text-align: center; cursor: pointer; overflow: hidden;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.55); transition: transform 0.15s;
+    }
+    .skill-slot:hover { transform: translateY(-2px); border-color: var(--gold-bright); }
+    .skill-key {
+      position: absolute; top: 4px; left: 6px; font-size: 0.68rem; font-weight: 800;
+      color: var(--gold-bright); background: rgba(0,0,0,0.55); padding: 1px 5px; border-radius: 4px;
+    }
+    .skill-icon { font-size: 1.2rem; margin-top: 2px; }
+    .skill-name { font-size: 0.72rem; font-weight: 600; margin-top: 2px; }
+    .skill-cd {
+      position: absolute; inset: 0; background: rgba(10, 8, 6, 0.78);
+      display: grid; place-items: center; font-weight: 800; font-size: 0.95rem; color: var(--gold-bright);
+    }
+
+    #minimap {
+      position: absolute; right: 14px; bottom: 14px;
+      width: 156px; height: 156px;
+      background: rgba(16, 12, 9, 0.82);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      z-index: 10;
+      display: none;
+      pointer-events: none;
+    }
+    #labels-layer {
+      position: absolute; inset: 0; pointer-events: none; z-index: 8; overflow: hidden;
+    }
+    .tag-3d {
+      position: absolute; transform: translate(-50%, -100%);
+      font-size: 0.75rem; font-weight: 700; color: var(--gold-bright);
+      text-shadow: 0 1px 4px #000, 0 0 8px #000;
+      white-space: nowrap;
+    }
+    .float-3d {
+      position: absolute; transform: translate(-50%, -50%);
+      font-size: 0.94rem; font-weight: 800;
+      text-shadow: 0 2px 6px #000;
+      white-space: nowrap;
+    }
+
+    .overlay {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at center, rgba(24, 17, 10, 0.72), rgba(8, 6, 4, 0.9));
+      display: flex; align-items: center; justify-content: center;
+      z-index: 30; padding: 20px; backdrop-filter: blur(4px);
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: min(710px, 95vw); max-height: 90vh; overflow-y: auto;
+      background: linear-gradient(165deg, rgba(36, 26, 17, 0.96), rgba(18, 13, 8, 0.97));
+      border: 2px solid var(--gold); border-radius: 16px;
+      padding: 24px 28px; text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+    }
+    .card h1 {
+      font-family: Georgia, serif; font-size: clamp(1.45rem, 3.1vw, 2.15rem);
+      color: var(--gold-bright); letter-spacing: 0.04em; margin-bottom: 8px;
+    }
+    .card .sub { color: var(--muted); font-size: 0.93rem; line-height: 1.55; margin-bottom: 16px; }
+    .parchment-note {
+      background: #efe1c4; color: #2b1d12; border: 1px solid #b89558;
+      border-radius: 10px; padding: 14px 18px; font-family: Georgia, serif;
+      font-size: 0.94rem; line-height: 1.6; text-align: left; margin-bottom: 16px;
+    }
+    .controls-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      text-align: left; margin-bottom: 16px;
+    }
+    .ctrl-item {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(226,177,76,0.22);
+      padding: 8px 10px; border-radius: 8px; font-size: 0.81rem;
+    }
+    .ctrl-item b { color: var(--gold-bright); }
+    .stage-select {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+      gap: 8px; margin-bottom: 16px;
+    }
+    .stage-chip {
+      background: rgba(226,177,76,0.1); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 6px;
+      cursor: pointer; font-size: 0.77rem; transition: all 0.15s;
+    }
+    .stage-chip:hover { border-color: var(--gold-bright); background: rgba(226,177,76,0.25); }
+    .btn-main {
+      background: linear-gradient(135deg, #d89f38, #9c6918);
+      color: #170f07; border: 1px solid var(--gold-bright);
+      padding: 12px 26px; border-radius: 10px; font-weight: 800; font-size: 1rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-main:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-ghost {
+      background: rgba(255,255,255,0.07); color: var(--text);
+      border: 1px solid var(--border); padding: 10px 18px;
+      border-radius: 10px; font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    }
+    .btn-ghost:hover { background: rgba(226,177,76,0.2); }
+
+    @media (max-width: 720px) {
+      .hud-top { flex-wrap: wrap; }
+      .controls-grid { grid-template-columns: 1fr; }
+      #minimap { width: 112px; height: 112px; }
+      .skill-slot { min-width: 68px; padding: 6px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="glcanvas"></canvas>
+    <div id="labels-layer"></div>
+    <canvas id="minimap" width="156" height="156"></canvas>
+
+    <div class="hud-top" id="hud-top" style="display:none;">
+      <div class="hud-box bars-group">
+        <div class="bar-row">
+          <span class="hud-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 21C12 21 3 14.5 3 8.5C3 5.42 5.42 3 8.5 3C10.24 3 11.81 3.89 12 4C12.19 3.89 13.76 3 15.5 3C18.58 3 21 5.42 21 8.5C21 14.5 12 21 12 21Z" fill="#c0392b" stroke="#7a1a14" stroke-width="1.5"/>
+            <path d="M8 8.5C8 7.12 9.12 6 10.5 6" stroke="#ff9999" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
+          </svg></span>
+          <span id="lbl-hp">Амь</span>
+          <div class="bar-track"><div class="bar-fill-hp" id="hp-fill" style="width:100%"></div></div>
+          <span id="hp-val">120</span>
+        </div>
+        <div class="bar-row">
+          <span class="hud-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="12" cy="14" rx="6" ry="5" fill="#8B6914" stroke="#5a3e08" stroke-width="1"/>
+            <ellipse cx="12" cy="12" rx="4.5" ry="3" fill="#c49a28"/>
+            <path d="M6 11 Q12 6 18 11" stroke="#e8c060" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+            <circle cx="12" cy="6" r="1.5" fill="#e8c060"/>
+            <path d="M12 7.5 L12 11" stroke="#e8c060" stroke-width="1.5" stroke-linecap="round"/>
+          </svg></span>
+          <span id="lbl-st">Эрч</span>
+          <div class="bar-track"><div class="bar-fill-st" id="st-fill" style="width:100%"></div></div>
+          <span id="st-val">100</span>
+        </div>
+        <div style="font-size:0.75rem; color:var(--gold-bright); display:flex; justify-content:space-between;">
+          <span id="lbl-score">Оноо: 0</span>
+          <span id="lbl-allies">Нөхөд: 0</span>
+        </div>
+      </div>
+
+      <div class="hud-box obj-box">
+        <div class="obj-stage" id="obj-stage">Үе I</div>
+        <div class="obj-text" id="obj-text">Даалгавар</div>
+      </div>
+
+      <div class="hud-box hud-controls">
+        <button class="hud-btn" id="btn-time" type="button">☀️ Өдөр</button>
+        <button class="hud-btn" id="btn-sound" type="button">🔊</button>
+        <button class="hud-btn" id="btn-lang" type="button">MN/EN</button>
+        <button class="hud-btn" id="btn-pause" type="button">⏸</button>
+      </div>
+    </div>
+
+    <div class="boss-bar-wrap" id="boss-wrap">
+      <div class="boss-name">
+        <span id="boss-name">Дайсны Тэргүүн</span>
+        <span id="boss-hp-text">100 / 100</span>
+      </div>
+      <div class="bar-track" style="height:12px;">
+        <div class="bar-fill-hp" id="boss-fill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom" id="hud-bottom" style="display:none;">
+      <div class="skill-slot" id="slot-dash">
+        <span class="skill-key">Shift</span>
+        <div class="skill-icon">💨</div>
+        <div class="skill-name" id="sk-dash">Хурдлах</div>
+        <div class="skill-cd" id="cd-dash" style="display:none;">0</div>
+      </div>
+      <div class="skill-slot" id="slot-1">
+        <span class="skill-key">1</span>
+        <div class="skill-icon"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:1.4rem;height:1.4rem;">
+          <line x1="4" y1="28" x2="26" y2="6" stroke="#c49a28" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="26,6 20,8 24,12" fill="#e8c060"/>
+          <path d="M4,28 L7,25" stroke="#8B6914" stroke-width="3" stroke-linecap="round"/>
+          <path d="M5.5,24 L4,28 L8,26.5" stroke="#c8c8b4" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></div>
+        <div class="skill-name" id="sk-1">5 Сум</div>
+        <div class="skill-cd" id="cd-1" style="display:none;">0</div>
+      </div>
+      <div class="skill-slot" id="slot-2">
+        <span class="skill-key">2</span>
+        <div class="skill-icon">⚡</div>
+        <div class="skill-name" id="sk-2">Уухай</div>
+        <div class="skill-cd" id="cd-2" style="display:none;">0</div>
+      </div>
+      <div class="skill-slot" id="slot-3">
+        <span class="skill-key">3</span>
+        <div class="skill-icon">🥛</div>
+        <div class="skill-name" id="sk-3">Айраг</div>
+        <div class="skill-cd" id="cd-3" style="display:none;">0</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="card" id="overlay-card"></div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================
+       1. TEXT & TRANSLATIONS (MN / EN)
+       ========================================================= */
+    let lang = "mn";
+    const T = {
+      mn: {
+        title: "МОНГОЛЫН НУУЦ ТОВЧОО 3D",
+        subtitle: "ТАЛЫН БААТАР — Бодит 3D Тэнгэр, Цаст Уулс, Гэрэл Ойдог Ус, Морьт Тулаан",
+        introNote: "Онон, Хэрлэнгийн хөндий, хадат цаст уулс, үүл хөвсөн тэнгэр дор урласан 3D хүлэг морио унаж давхи! Үүр, өдөр, жаргах нар, сартай шөнө бодитоор солигдож, түүдэг гал ба гэрүүдийн утаа суунаглана.",
+        playBtn: "⚔️ 3D АЯН ДАЙНАА ЭХЛЭХ",
+        selectStage: "Үе сонгож тоглох:",
+        hp: "Амь", st: "Эрч", score: "Оноо", allies: "Нөхөд",
+        dash: "Хурдлах", sk1: "5 Сум", sk2: "Уухай", sk3: "Айраг",
+        ctrlMove: "<b>WASD / Сум:</b> 3D морь унаж давхих",
+        ctrlShoot: "<b>Хулгана + Click / Space:</b> Чиглүүлж сум харвах",
+        ctrlCam: "<b>Q / E, Баруун Click, Wheel:</b> Камер эргүүлэх / ойртуулах",
+        ctrlSkill: "<b>Shift / 1 / 2 / 3:</b> Хурд, 5 Сум, Уухай, Айраг",
+        paused: "ТҮР ЗОГСООЛОО",
+        resume: "▶ Үргэлжлүүлэх",
+        restartStage: "↻ Дахин эхлэх",
+        mainMenu: "🏠 Нүүр хуудас",
+        stageClear: "ҮЕ АМЖИЛТТАЙ ДУУСЛАА!",
+        nextStage: "Дараагийн үе ➔",
+        gameOver: "АЯН ЗАМ ТАСАРЛАА...",
+        retry: "↻ Дахин оролдох",
+        victoryTitle: "ИХ МОНГОЛ УЛС МАНДАН БАДРАГ! (1206)",
+        victoryText: "Та Монголын Нууц Товчооны 5 их сорилтыг давж, Есөн хөлт Цагаан Тугаа мандууллаа!",
+        playAgain: "↻ Дахин тоглох",
+        stageIntroBtn: "🐎 Давхиад ор!",
+        needCampfires: "Түүдэг гал",
+        horsesLeft: "Шарга морь",
+        enemiesLeft: "Дайсан",
+        reachSafe: "Сорхан-Шарын ногоон гэр рүү хүр!",
+        defeatBoss: "Тэргүүнийг дар!",
+        rescueBorte: "Мэргидүүдийг дарж Бөртэ Үжинг авар!",
+        tDawn: "🌄 Үүр", tDay: "☀️ Өдөр", tDusk: "🌅 Үдэш", tNight: "🌙 Шөнө"
+      },
+      en: {
+        title: "SECRET HISTORY OF THE MONGOLS 3D",
+        subtitle: "STEPPE WARRIOR — Realistic 3D Terrain, Fresnel Water, Sky & Mounted Combat",
+        introNote: "Ride sculpted 3D steeds across craggy snow-capped mountains, shimmering Fresnel rivers, wooden bridges, drifting clouds, and felt gers—with full Dawn–Day–Dusk–Night lighting and Mongolian steppe audio.",
+        playBtn: "⚔️ START 3D CAMPAIGN",
+        selectStage: "Or jump to a stage:",
+        hp: "HP", st: "Stamina", score: "Score", allies: "Nökörs",
+        dash: "Gallop", sk1: "5 Arrows", sk2: "War Cry", sk3: "Airag",
+        ctrlMove: "<b>WASD / Arrows:</b> Ride 3D Warhorse",
+        ctrlShoot: "<b>Mouse + Click / Space:</b> Aim & Loose Arrows",
+        ctrlCam: "<b>Q / E, Right-Drag, Wheel:</b> Orbit & Zoom Camera",
+        ctrlSkill: "<b>Shift / 1 / 2 / 3:</b> Dash, 5-Arrow, Cry, Heal",
+        paused: "PAUSED",
+        resume: "▶ Resume",
+        restartStage: "↻ Restart Stage",
+        mainMenu: "🏠 Main Menu",
+        stageClear: "STAGE COMPLETE!",
+        nextStage: "Next Stage ➔",
+        gameOver: "FALLEN ON THE STEPPE...",
+        retry: "↻ Retry Stage",
+        victoryTitle: "THE GREAT MONGOL STATE RISES! (1206)",
+        victoryText: "You conquered all 5 trials of The Secret History and raised the Nine White Banners!",
+        playAgain: "↻ Play Again",
+        stageIntroBtn: "🐎 Ride Out!",
+        needCampfires: "Campfires",
+        horsesLeft: "Pale Horses",
+        enemiesLeft: "Enemies",
+        reachSafe: "Reach Sorqan Shira's green yurt!",
+        defeatBoss: "Defeat the Warlord!",
+        rescueBorte: "Defeat the Merkits & rescue Lady Börte!",
+        tDawn: "🌄 Dawn", tDay: "☀️ Day", tDusk: "🌅 Dusk", tNight: "🌙 Night"
+      }
+    };
+    const tr = (k) => (T[lang] && T[lang][k]) || T.mn[k];
+
+    const STAGES = [
+      {
+        id: 0, sec: "§80–§85",
+        name: { mn: "I. Тайчуудын олзноос оргохуй", en: "I. Escape from the Tayichiud" },
+        story: {
+          mn: "Шөнийн гүнд Тэмүжин буулгаа эвдэн Онон мөрний хөндийгөөр зугтлаа. 3 алтан сумыг цуглуулж, гүүр эсвэл гүехэн усаар гатлаад Сорхан-Шарын ногоон гэр рүү хүр!",
+          en: "Under night skies, Temüjin broke his cangue along the Onon valley. Gather 3 golden arrows, cross the bridge or shallows, and reach Sorqan Shira's green sanctuary yurt!"
+        },
+        startTime: 0.06, snow: false, allies: [], type: "escape", targetPickups: 3, enemyCount: 9, boss: null
+      },
+      {
+        id: 1, sec: "§90–§93",
+        name: { mn: "II. Найман Шарга Морь ба Боорчи", en: "II. Eight Pale Horses & Bo'orchu" },
+        story: {
+          mn: "Уул нуруу, голын эрэг дагуу тарсан 8 шарга морио Боорчи андтайгаа хамт давхиж эргүүлэн цуглуул!",
+          en: "Ride alongside young Bo'orchu across ridges and riverbanks to recover all 8 wandering pale horses!"
+        },
+        startTime: 0.36, snow: false, allies: [{ name: "Боорчи", color: [0.24, 0.55, 0.88] }], type: "horses", targetHorses: 8, enemyCount: 11, boss: null
+      },
+      {
+        id: 2, sec: "§105–§113",
+        name: { mn: "III. Мэргидийг Дарж Бөртэг Аврахуй", en: "III. Crush Merkits & Save Börte" },
+        story: {
+          mn: "Боорчи, Хасар, Зэлмэ нар хамтдаа давхилаа! Мэргидийн ноён Дайр-Усуныг ялж Бөртэ Үжинг чөлөөл!",
+          en: "Bo'orchu, Hasar, and Zelme ride beside you! Defeat Merkit Lord Dair-Usun and reach Lady Börte!"
+        },
+        startTime: 0.28, snow: false,
+        allies: [
+          { name: "Боорчи", color: [0.24, 0.55, 0.88] },
+          { name: "Хасар", color: [0.28, 0.72, 0.44] },
+          { name: "Зэлмэ", color: [0.88, 0.62, 0.22] }
+        ],
+        type: "boss", enemyCount: 11,
+        boss: { name: { mn: "Дайр-Усун", en: "Dair-Usun" }, hp: 340, speed: 13.5, color: [0.58, 0.22, 0.68] }
+      },
+      {
+        id: 3, sec: "§141–§147",
+        name: { mn: "IV. Хүйтэний Тулаан ба Зэв Жанжин", en: "IV. Battle of Köyiten & Jebe" },
+        story: {
+          mn: "Цаст уулсын хөндийд Жамухын эвсэл болон мэргэн харваач Зургаадай (ирээдүйн Зэв жанжин)-тай тулалд!",
+          en: "Clash among snow-capped passes against Jamukha's coalition and master archer Zurgaadai (future Jebe)!"
+        },
+        startTime: 0.45, snow: true,
+        allies: [
+          { name: "Боорчи", color: [0.24, 0.55, 0.88] },
+          { name: "Хасар", color: [0.28, 0.72, 0.44] },
+          { name: "Зэлмэ", color: [0.88, 0.62, 0.22] }
+        ],
+        type: "boss", enemyCount: 13,
+        boss: { name: { mn: "Зургаадай (Зэв)", en: "Zurgaadai (Jebe)" }, hp: 460, speed: 15.5, color: [0.86, 0.42, 0.14] }
+      },
+      {
+        id: 4, sec: "§193–§202",
+        name: { mn: "V. Таван Гал ба Их Монгол Улс", en: "V. Five Fires & Great Mongol State" },
+        story: {
+          mn: "Үдшийн бүрийд Хангайн нуруунд 5 түүдэг гал асааж, Найманы Таян ханыг бут цохин Есөн хөлт Цагаан Тугаа мандуул!",
+          en: "Light 5 blazing campfires across the Khangai ridges as dusk falls, then defeat Tayang Khan to unite the Great Mongol State!"
+        },
+        startTime: 0.70, snow: true,
+        allies: [
+          { name: "Боорчи", color: [0.24, 0.55, 0.88] },
+          { name: "Хасар", color: [0.28, 0.72, 0.44] },
+          { name: "Зэлмэ", color: [0.88, 0.62, 0.22] },
+          { name: "Зэв", color: [0.92, 0.32, 0.32] }
+        ],
+        type: "fires_boss", targetFires: 5, enemyCount: 13,
+        boss: { name: { mn: "Таян Хан", en: "Tayang Khan" }, hp: 620, speed: 14.5, color: [0.84, 0.18, 0.16] }
+      }
+    ];
+
+    /* =========================================================
+       2. MONGOLIAN STEPPE AUDIO ENGINE
+       ========================================================= */
+    const Sound = {
+      ctx: null, on: true, master: null, noiseBuf: null,
+      windGain: null, waterGain: null, droneGain: null,
+      musicCd: 0.4, stepIdx: 0, hoofMark: 0,
+
+      ensure() {
+        if (!this.on) return false;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0.7;
+          this.master.connect(this.ctx.destination);
+          this._initAmbience();
+        }
+        if (this.ctx.state === "suspended") this.ctx.resume();
+        return true;
+      },
+      _initAmbience() {
+        const ctx = this.ctx, sr = ctx.sampleRate;
+        const buf = ctx.createBuffer(1, sr * 2, sr);
+        const d = buf.getChannelData(0);
+        let b0=0, b1=0, b2=0;
+        for (let i = 0; i < d.length; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.997*b0 + w*0.029; b1 = 0.985*b1 + w*0.032; b2 = 0.95*b2 + w*0.048;
+          d[i] = (b0 + b1 + b2) * 1.4;
+        }
+        this.noiseBuf = buf;
+
+        const wSrc = ctx.createBufferSource(); wSrc.buffer = buf; wSrc.loop = true;
+        const wF = ctx.createBiquadFilter(); wF.type = "bandpass"; wF.frequency.value = 340; wF.Q.value = 1.4;
+        this.windGain = ctx.createGain(); this.windGain.gain.value = 0.05;
+        wSrc.connect(wF); wF.connect(this.windGain); this.windGain.connect(this.master); wSrc.start();
+
+        const rSrc = ctx.createBufferSource(); rSrc.buffer = buf; rSrc.loop = true;
+        const rF = ctx.createBiquadFilter(); rF.type = "highpass"; rF.frequency.value = 820;
+        this.waterGain = ctx.createGain(); this.waterGain.gain.value = 0.0;
+        rSrc.connect(rF); rF.connect(this.waterGain); this.waterGain.connect(this.master); rSrc.start();
+
+        const dr = ctx.createOscillator(); dr.type = "sawtooth"; dr.frequency.value = 73.42;
+        const drF = ctx.createBiquadFilter(); drF.type = "lowpass"; drF.frequency.value = 200;
+        this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0.032;
+        dr.connect(drF); drF.connect(this.droneGain); this.droneGain.connect(this.master); dr.start();
+      },
+      toggle() {
+        this.on = !this.on;
+        if (this.on) {
+          this.ensure();
+          if (this.master && this.ctx) this.master.gain.setTargetAtTime(0.7, this.ctx.currentTime, 0.05);
+          this.play(440, 0.12, "triangle", 0.08);
+        } else if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+        }
+        document.getElementById("btn-sound").textContent = this.on ? "🔊" : "🔇";
+      },
+      play(freq, dur = 0.14, type = "triangle", vol = 0.1) {
+        if (!this.ensure()) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, now);
+        o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.88), now + dur);
+        g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        o.connect(g); g.connect(this.master); o.start(now); o.stop(now + dur);
+      },
+      noiseBurst(dur = 0.12, freq = 900, type = "bandpass", vol = 0.14) {
+        if (!this.ensure() || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+        const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        s.connect(f); f.connect(g); g.connect(this.master); s.start(now); s.stop(now + dur + 0.02);
+      },
+      tick(dt, mode, player, time) {
+        if (!this.on || !this.ctx || this.ctx.state !== "running") return;
+        if (this.windGain) this.windGain.gain.setTargetAtTime(0.045 + 0.03 * Math.sin(time * 0.45), this.ctx.currentTime, 0.1);
+        if (this.waterGain && player) {
+          const rd = Math.abs(player.z - riverCenterZ(player.x));
+          const nw = isInWater(player.x, player.z) ? 1.0 : clamp(1 - rd / 24, 0, 1);
+          this.waterGain.gain.setTargetAtTime(nw * 0.16, this.ctx.currentTime, 0.12);
+        }
+        if (this.droneGain) this.droneGain.gain.setTargetAtTime(mode === "playing" ? 0.038 : 0.02, this.ctx.currentTime, 0.2);
+        this.musicCd -= dt;
+        if (this.musicCd <= 0) {
+          const sc = [293.66, 349.23, 392.0, 440.0, 523.25, 587.33, 440.0, 392.0, 349.23, 293.66, 261.63, 293.66];
+          const n = sc[this.stepIdx % sc.length]; this.stepIdx++;
+          const vol = mode === "playing" ? 0.05 : 0.03;
+          this.play(n, 0.55, "triangle", vol);
+          if (this.stepIdx % 4 === 1) this.play(146.83, 0.7, "sine", vol * 0.85);
+          this.musicCd = mode === "playing" ? 0.52 + (this.stepIdx % 3 === 0 ? 0.22 : 0) : 0.78;
+        }
+      },
+      hoof(inW, dash) {
+        if (!this.ensure()) return;
+        if (inW) this.noiseBurst(0.14, 1500, "highpass", dash ? 0.22 : 0.14);
+        else { this.play(dash ? 165 : 130, 0.06, "sine", dash ? 0.12 : 0.07); this.noiseBurst(0.05, 520, "bandpass", 0.07); }
+      },
+      bow() { this.play(480, 0.09, "triangle", 0.11); this.noiseBurst(0.08, 2200, "highpass", 0.08); },
+      volley() { [440, 523, 587, 659].forEach((f, i) => setTimeout(() => this.play(f, 0.1, "triangle", 0.09), i * 32)); this.noiseBurst(0.18, 2400, "highpass", 0.12); },
+      warCry() { this.play(92, 0.42, "sawtooth", 0.17); this.play(146.83, 0.35, "triangle", 0.13); this.noiseBurst(0.25, 400, "lowpass", 0.18); },
+      dash() { this.noiseBurst(0.18, 700, "bandpass", 0.15); this.play(260, 0.12, "sine", 0.1); },
+      fireLit() { this.noiseBurst(0.25, 1100, "bandpass", 0.17); this.pickup(); },
+      hit() { this.play(175, 0.1, "sawtooth", 0.11); this.noiseBurst(0.06, 900, "bandpass", 0.1); },
+      hurt() { this.play(105, 0.22, "square", 0.14); this.noiseBurst(0.14, 300, "lowpass", 0.13); },
+      pickup() { this.play(587.33, 0.14, "sine", 0.11); setTimeout(() => this.play(880, 0.2, "sine", 0.11), 75); },
+      victory() { this.play(98, 0.3, "sine", 0.16); [293.66, 349.23, 440, 587.33].forEach((f, i) => setTimeout(() => this.play(f, 0.32, "triangle", 0.12), i * 95)); }
+    };
+    window.addEventListener("pointerdown", () => Sound.ensure(), { once: true });
+    window.addEventListener("keydown", () => Sound.ensure(), { once: true });
+
+    /* =========================================================
+       3. MATRIX MATH
+       ========================================================= */
+    const M4 = {
+      create() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); },
+      mul(a, b) {
+        const o = new Float32Array(16);
+        for (let c = 0; c < 4; c++) {
+          for (let r = 0; r < 4; r++) {
+            o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+          }
+        }
+        return o;
+      },
+      perspective(fovy, aspect, near, far) {
+        const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+        return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+      },
+      lookAt(eye, target, up) {
+        let zx = eye[0]-target[0], zy = eye[1]-target[1], zz = eye[2]-target[2];
+        let len = Math.hypot(zx, zy, zz) || 1; zx/=len; zy/=len; zz/=len;
+        let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+        len = Math.hypot(xx, xy, xz) || 1; xx/=len; xy/=len; xz/=len;
+        const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+        return new Float32Array([
+          xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+          -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+        ]);
+      },
+      trs(x, y, z, ry, sx, sy, sz) {
+        const c = Math.cos(ry), s = Math.sin(ry);
+        return new Float32Array([c*sx,0,-s*sx,0, 0,sy,0,0, s*sz,0,c*sz,0, x,y,z,1]);
+      },
+      trsFull(x, y, z, rx, ry, sx, sy, sz) {
+        const cy = Math.cos(ry), syy = Math.sin(ry), cx = Math.cos(rx), sxr = Math.sin(rx);
+        return new Float32Array([
+          cy*sx, syy*sxr*sx, -syy*cx*sx, 0,
+          0, cx*sy, sxr*sy, 0,
+          syy*sz, -cy*sxr*sz, cy*cx*sz, 0,
+          x, y, z, 1
+        ]);
+      },
+      invert(m) {
+        const inv = new Float32Array(16);
+        inv[0] = m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+        inv[4] = -m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+        inv[8] = m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+        inv[12] = -m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+        inv[1] = -m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+        inv[5] = m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+        inv[9] = -m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+        inv[13] = m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+        inv[2] = m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+        inv[6] = -m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+        inv[10] = m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+        inv[14] = -m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+        inv[3] = -m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+        inv[7] = m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+        inv[11] = -m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+        inv[15] = m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+        let det = m[0]*inv[0]+m[1]*inv[4]+m[2]*inv[8]+m[3]*inv[12];
+        if (!det) return inv; det = 1 / det;
+        for (let i = 0; i < 16; i++) inv[i] *= det;
+        return inv;
+      },
+      transformPoint(m, x, y, z) {
+        const w = m[3]*x + m[7]*y + m[11]*z + m[15] || 1;
+        return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w, (m[1]*x+m[5]*y+m[9]*z+m[13])/w, (m[2]*x+m[6]*y+m[10]*z+m[14])/w];
+      }
+    };
+
+    /* =========================================================
+       4. WEBGL & PROCEDURAL REALISTIC SHADER + TEXTURES
+       ========================================================= */
+    const canvas = document.getElementById("glcanvas");
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+    if (!gl) { alert("WebGL дэмжигдэхгүй байна."); return; }
+
+    const VS = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec3 aCol;
+      attribute vec2 aUV;
+      uniform mat4 uMVP;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vNorm;
+      varying vec3 vCol;
+      varying vec2 vUV;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vLocalPos = aPos;
+        vNorm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
+        vCol = aCol;
+        vUV = aUV;
+        gl_Position = uMVP * vec4(aPos, 1.0);
+      }
+    `;
+
+    const FS = `
+      precision mediump float;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vNorm;
+      varying vec3 vCol;
+      varying vec2 vUV;
+
+      uniform sampler2D uTex;
+      uniform float uMode; // 0=normal lit+tex, 1=water Fresnel, 2=sky dome, 3=shadow/emissive
+      uniform float uUseTex;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunCol;
+      uniform vec3 uAmbient;
+      uniform vec3 uSkyTop;
+      uniform vec3 uSkyHoriz;
+      uniform float uDayF;
+      uniform float uFogNear;
+      uniform float uFogFar;
+      uniform vec3 uCamPos;
+      uniform vec4 uLights[8];
+      uniform float uHitFlash;
+      uniform float uTime;
+      uniform vec3 uTint;
+
+      void main() {
+        // Mode 2: Realistic Sky Dome with Atmospheric Gradient + Sun/Moon Disc
+        if (uMode > 1.5 && uMode < 2.5) {
+          vec3 dir = normalize(vLocalPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 sky = mix(uSkyHoriz, uSkyTop, pow(h, 0.52));
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          // Warm scattering halo around sun or silvery halo around moon
+          sky += uSunCol * pow(sunDot, 12.0) * 0.45;
+          sky += uSunCol * smoothstep(0.9965, 0.9992, sunDot) * 1.4;
+          gl_FragColor = vec4(sky, 1.0);
+          return;
+        }
+
+        // Mode 3: Soft Ground Contact Shadow
+        if (uMode > 2.5 && uMode < 3.5) {
+          vec4 tx = texture2D(uTex, vUV);
+          gl_FragColor = vec4(0.03, 0.03, 0.05, tx.a * 0.58);
+          return;
+        }
+
+        // Mode 4: Emissive Glow (fire, clouds, sunbeams)
+        if (uMode > 3.5) {
+          vec3 c = vCol * uTint;
+          gl_FragColor = vec4(c, 0.92);
+          return;
+        }
+
+        vec3 n = normalize(vNorm);
+        vec3 baseCol = vCol * uTint;
+        if (uUseTex > 0.5) {
+          baseCol *= texture2D(uTex, vUV).rgb;
+        }
+
+        // Mode 1: Realistic River & Lake Water (Multi-wave normals + Fresnel sky reflection)
+        if (uMode > 0.5 && uMode < 1.5) {
+          float w1 = sin(vWorldPos.x * 0.55 + uTime * 2.4) * cos(vWorldPos.z * 0.48 - uTime * 1.9);
+          float w2 = sin(vWorldPos.x * 1.35 - uTime * 3.1 + vWorldPos.z * 0.9) * 0.45;
+          n = normalize(vec3((w1 + w2) * 0.14, 1.0, (w1 - w2) * 0.13));
+
+          vec3 viewDir = normalize(uCamPos - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 3.0);
+          vec3 deepWater = vec3(0.07, 0.23, 0.30) * (0.35 + uDayF * 0.75);
+          vec3 waterCol = mix(deepWater, uSkyHoriz * 0.92, clamp(fresnel * 0.85 + 0.15, 0.0, 1.0));
+
+          vec3 halfDir = normalize(normalize(uSunDir) + viewDir);
+          float spec = pow(max(dot(n, halfDir), 0.0), 64.0);
+          waterCol += uSunCol * spec * 1.25;
+
+          // Subtle light reflection from nearby fires
+          for (int i = 0; i < 8; i++) {
+            vec4 L = uLights[i];
+            if (L.w > 0.01) {
+              float d = length(L.xyz - vWorldPos);
+              waterCol += vec3(1.0, 0.58, 0.22) * (L.w * 0.45 / (1.0 + 0.025 * d * d));
+            }
+          }
+
+          float camD = length(uCamPos - vWorldPos);
+          float fogF = clamp((camD - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+          gl_FragColor = vec4(mix(waterCol, uSkyHoriz, fogF), 0.84);
+          return;
+        }
+
+        // Standard Realistic Lit Surface (Terrain, Horses, Riders, Gers, Mountains)
+        float diff = max(dot(n, normalize(uSunDir)), 0.0);
+        // Subtle hemisphere ambient (sky blue above, warm earth bounce below)
+        vec3 hemi = mix(uAmbient * 0.72, uAmbient * 1.15, n.y * 0.5 + 0.5);
+        vec3 lit = baseCol * (hemi + uSunCol * diff);
+
+        // Rim / specular sheen on armor & coats
+        vec3 viewDir = normalize(uCamPos - vWorldPos);
+        vec3 halfDir = normalize(normalize(uSunDir) + viewDir);
+        float spec = pow(max(dot(n, halfDir), 0.0), 28.0) * 0.14;
+        lit += uSunCol * spec;
+
+        for (int i = 0; i < 8; i++) {
+          vec4 L = uLights[i];
+          if (L.w > 0.01) {
+            vec3 toL = L.xyz - vWorldPos;
+            float d = length(toL);
+            float att = L.w / (1.0 + 0.015 * d * d);
+            float ld = max(dot(n, normalize(toL)), 0.22);
+            lit += baseCol * vec3(1.0, 0.62, 0.25) * ld * att;
+          }
+        }
+
+        lit = mix(lit, vec3(1.0, 0.94, 0.84), uHitFlash);
+        float camD = length(uCamPos - vWorldPos);
+        float fogF = clamp((camD - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+        gl_FragColor = vec4(mix(lit, uSkyHoriz, fogF), 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      return s;
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const loc = {
+      aPos: gl.getAttribLocation(prog, "aPos"),
+      aNorm: gl.getAttribLocation(prog, "aNorm"),
+      aCol: gl.getAttribLocation(prog, "aCol"),
+      aUV: gl.getAttribLocation(prog, "aUV"),
+      uMVP: gl.getUniformLocation(prog, "uMVP"),
+      uModel: gl.getUniformLocation(prog, "uModel"),
+      uTex: gl.getUniformLocation(prog, "uTex"),
+      uMode: gl.getUniformLocation(prog, "uMode"),
+      uUseTex: gl.getUniformLocation(prog, "uUseTex"),
+      uSunDir: gl.getUniformLocation(prog, "uSunDir"),
+      uSunCol: gl.getUniformLocation(prog, "uSunCol"),
+      uAmbient: gl.getUniformLocation(prog, "uAmbient"),
+      uSkyTop: gl.getUniformLocation(prog, "uSkyTop"),
+      uSkyHoriz: gl.getUniformLocation(prog, "uSkyHoriz"),
+      uDayF: gl.getUniformLocation(prog, "uDayF"),
+      uFogNear: gl.getUniformLocation(prog, "uFogNear"),
+      uFogFar: gl.getUniformLocation(prog, "uFogFar"),
+      uCamPos: gl.getUniformLocation(prog, "uCamPos"),
+      uHitFlash: gl.getUniformLocation(prog, "uHitFlash"),
+      uTime: gl.getUniformLocation(prog, "uTime"),
+      uTint: gl.getUniformLocation(prog, "uTint"),
+      uLights: Array.from({ length: 8 }, (_, i) => gl.getUniformLocation(prog, `uLights[${i}]`))
+    };
+
+    const TEX = {};
+    function makeTexture(drawFn, clampEdge = false) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      drawFn(c.getContext("2d"), 256);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, clampEdge ? gl.CLAMP_TO_EDGE : gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, clampEdge ? gl.CLAMP_TO_EDGE : gl.REPEAT);
+      return tex;
+    }
+
+    function initTextures() {
+      // Grass / soil organic detail
+      TEX.terrain = makeTexture((ctx, s) => {
+        ctx.fillStyle = "#e6e6e6"; ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 4500; i++) {
+          const x = Math.random() * s, y = Math.random() * s;
+          ctx.fillStyle = Math.random() < 0.5 ? "rgba(180,195,165,0.22)" : "rgba(255,255,245,0.18)";
+          ctx.fillRect(x, y, 2, 5);
+        }
+        for (let i = 0; i < 180; i++) {
+          ctx.fillStyle = "rgba(155,140,120,0.12)";
+          ctx.beginPath(); ctx.arc(Math.random()*s, Math.random()*s, 6+Math.random()*12, 0, Math.PI*2); ctx.fill();
+        }
+      });
+
+      // Felt / Ger texture
+      TEX.felt = makeTexture((ctx, s) => {
+        ctx.fillStyle = "#f2eee6"; ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 2400; i++) {
+          ctx.fillStyle = Math.random() < 0.5 ? "rgba(180,160,130,0.15)" : "rgba(255,255,255,0.18)";
+          ctx.fillRect(Math.random()*s, Math.random()*s, 4, 2);
+        }
+        ctx.strokeStyle = "rgba(140, 95, 50, 0.24)"; ctx.lineWidth = 3;
+        for (let y = 32; y < s; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+        }
+      });
+
+      // Wood plank texture
+      TEX.wood = makeTexture((ctx, s) => {
+        ctx.fillStyle = "#d9c8b4"; ctx.fillRect(0, 0, s, s);
+        for (let y = 0; y < s; y += 16) {
+          ctx.fillStyle = y % 32 === 0 ? "rgba(110,75,45,0.22)" : "rgba(150,110,75,0.14)";
+          ctx.fillRect(0, y, s, 14);
+        }
+        for (let i = 0; i < 600; i++) {
+          ctx.fillStyle = "rgba(85,55,30,0.14)";
+          ctx.fillRect(Math.random()*s, Math.random()*s, 22, 1.5);
+        }
+      });
+
+      // Horse coat / leather weave
+      TEX.coat = makeTexture((ctx, s) => {
+        ctx.fillStyle = "#ece8e1"; ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 3200; i++) {
+          ctx.fillStyle = Math.random() < 0.5 ? "rgba(120,95,70,0.14)" : "rgba(255,250,240,0.16)";
+          ctx.fillRect(Math.random()*s, Math.random()*s, 3, 2);
+        }
+      });
+
+      // Mongol armor: lamellar scale + leather detail texture
+      TEX.armor = makeTexture((ctx, s) => {
+        ctx.fillStyle = "#c8c0b0"; ctx.fillRect(0, 0, s, s);
+        // Scale rows
+        for (let row = 0; row < 14; row++) {
+          const y0 = row * 18;
+          const offset = (row % 2) * 9;
+          for (let col = -1; col < 15; col++) {
+            const x0 = col * 18 + offset;
+            // Scale plate
+            ctx.fillStyle = `rgba(${100+Math.random()*30},${96+Math.random()*20},${88+Math.random()*20},0.85)`;
+            ctx.beginPath();
+            ctx.roundRect(x0+1, y0+1, 15, 16, 2);
+            ctx.fill();
+            // Scale highlight
+            ctx.fillStyle = "rgba(220,210,195,0.35)";
+            ctx.fillRect(x0+2, y0+2, 13, 5);
+            // Scale shadow
+            ctx.fillStyle = "rgba(60,50,40,0.28)";
+            ctx.fillRect(x0+1, y0+13, 15, 4);
+          }
+        }
+        // Leather strap lines
+        ctx.strokeStyle = "rgba(80,52,28,0.45)"; ctx.lineWidth = 2;
+        for (let y = 17; y < s; y += 18) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+        }
+      });
+
+      // Soft ground contact shadow disc
+      TEX.shadow = makeTexture((ctx, s) => {
+        const g = ctx.createRadialGradient(s/2, s/2, 8, s/2, s/2, s/2);
+        g.addColorStop(0, "rgba(0,0,0,0.9)");
+        g.addColorStop(0.55, "rgba(0,0,0,0.45)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
+      }, true);
+    }
+
+    /* =========================================================
+       5. SCULPTED 3D MESH BUILDERS
+       ========================================================= */
+    function makeMesh(v, n, c, uv, idx) {
+      const buf = (target, Arr, data) => {
+        const b = gl.createBuffer();
+        gl.bindBuffer(target, b);
+        gl.bufferData(target, new Arr(data), gl.STATIC_DRAW);
+        return b;
+      };
+      return {
+        vb: buf(gl.ARRAY_BUFFER, Float32Array, v),
+        nb: buf(gl.ARRAY_BUFFER, Float32Array, n),
+        cb: buf(gl.ARRAY_BUFFER, Float32Array, c),
+        uvb: buf(gl.ARRAY_BUFFER, Float32Array, uv),
+        ib: buf(gl.ELEMENT_ARRAY_BUFFER, Uint16Array, idx),
+        count: idx.length
+      };
+    }
+
+    function pushBox(out, cx, cy, cz, sx, sy, sz, col) {
+      const hx=sx/2, hy=sy/2, hz=sz/2;
+      const faces = [
+        { n:[0,0,1],  p:[[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]] },
+        { n:[0,0,-1], p:[[hx,-hy,-hz],[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz]] },
+        { n:[1,0,0],  p:[[hx,-hy,hz],[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz]] },
+        { n:[-1,0,0], p:[[-hx,-hy,-hz],[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz]] },
+        { n:[0,1,0],  p:[[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz]] },
+        { n:[0,-1,0], p:[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz]] }
+      ];
+      const uvs = [[0,0],[1,0],[1,1],[0,1]];
+      for (const f of faces) {
+        const base = out.v.length / 3;
+        f.p.forEach((pt, i) => {
+          out.v.push(cx+pt[0], cy+pt[1], cz+pt[2]);
+          out.n.push(f.n[0], f.n[1], f.n[2]);
+          out.c.push(col[0], col[1], col[2]);
+          out.uv.push(uvs[i][0], uvs[i][1]);
+        });
+        out.i.push(base, base+1, base+2, base, base+2, base+3);
+      }
+    }
+
+    function pushSphere(out, cx, cy, cz, rx, ry, rz, segs, rings, col) {
+      const start = out.v.length / 3;
+      for (let r = 0; r <= rings; r++) {
+        const phi = (r / rings) * Math.PI;
+        const y = Math.cos(phi), sr = Math.sin(phi);
+        for (let s = 0; s <= segs; s++) {
+          const th = (s / segs) * Math.PI * 2;
+          const x = Math.cos(th) * sr, z = Math.sin(th) * sr;
+          out.v.push(cx + x*rx, cy + y*ry, cz + z*rz);
+          const nx = x/(rx||1), ny = y/(ry||1), nz = z/(rz||1);
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          out.n.push(nx/nl, ny/nl, nz/nl);
+          out.c.push(col[0], col[1], col[2]);
+          out.uv.push(s / segs, r / rings);
+        }
+      }
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = start + r*(segs+1) + s, b = a + segs + 1;
+          out.i.push(a, b, a+1, b, b+1, a+1);
+        }
+      }
+    }
+
+    function pushCylinder(out, x0, y0, z0, x1, y1, z1, r0, r1, segs, col) {
+      const dx = x1-x0, dy = y1-y0, dz = z1-z0;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const ux = dx/len, uy = dy/len, uz = dz/len;
+      let px = Math.abs(uy) < 0.9 ? -uz : 0, py = Math.abs(uy) < 0.9 ? 0 : -uz, pz = Math.abs(uy) < 0.9 ? ux : uy;
+      let pl = Math.hypot(px, py, pz) || 1; px/=pl; py/=pl; pz/=pl;
+      const qx = uy*pz - uz*py, qy = uz*px - ux*pz, qz = ux*py - uy*px;
+
+      const start = out.v.length / 3;
+      for (let ring = 0; ring <= 1; ring++) {
+        const cx = ring === 0 ? x0 : x1, cy = ring === 0 ? y0 : y1, cz = ring === 0 ? z0 : z1;
+        const rad = ring === 0 ? r0 : r1;
+        for (let s = 0; s <= segs; s++) {
+          const a = (s / segs) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const nx = px*ca + qx*sa, ny = py*ca + qy*sa, nz = pz*ca + qz*sa;
+          out.v.push(cx + nx*rad, cy + ny*rad, cz + nz*rad);
+          out.n.push(nx, ny, nz);
+          out.c.push(col[0], col[1], col[2]);
+          out.uv.push(s/segs, ring);
+        }
+      }
+      for (let s = 0; s < segs; s++) {
+        const a = start + s, b = start + segs + 1 + s;
+        out.i.push(a, b, a+1, b, b+1, a+1);
+      }
+    }
+
+    function pushCone(out, cx, cy, cz, rBot, rTop, h, segs, col) {
+      const start = out.v.length / 3;
+      for (let s = 0; s <= segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const ny = (rBot - rTop) / (h || 1);
+        const nl = Math.hypot(ca, ny, sa) || 1;
+        out.v.push(cx + ca*rBot, cy, cz + sa*rBot);
+        out.n.push(ca/nl, ny/nl, sa/nl);
+        out.c.push(col[0], col[1], col[2]);
+        out.uv.push(s/segs, 0);
+
+        out.v.push(cx + ca*rTop, cy + h, cz + sa*rTop);
+        out.n.push(ca/nl, ny/nl, sa/nl);
+        out.c.push(col[0], col[1], col[2]);
+        out.uv.push(s/segs, 1);
+      }
+      for (let s = 0; s < segs; s++) {
+        const a = start + s*2;
+        out.i.push(a, a+2, a+1, a+1, a+2, a+3);
+      }
+      if (rTop > 0.02) {
+        const tc = out.v.length / 3;
+        out.v.push(cx, cy+h, cz); out.n.push(0,1,0); out.c.push(col[0], col[1], col[2]); out.uv.push(0.5, 0.5);
+        for (let s = 0; s <= segs; s++) {
+          const a = (s / segs) * Math.PI * 2;
+          out.v.push(cx + Math.cos(a)*rTop, cy+h, cz + Math.sin(a)*rTop);
+          out.n.push(0,1,0); out.c.push(col[0], col[1], col[2]); out.uv.push(0.5, 0.5);
+        }
+        for (let s = 0; s < segs; s++) out.i.push(tc, tc+1+s, tc+2+s);
+      }
+    }
+
+    const MESH = {};
+    function initMeshes() {
+      // Sky Dome Sphere
+      const sk = { v:[], n:[], c:[], uv:[], i:[] };
+      pushSphere(sk, 0,0,0, 260, 200, 260, 24, 14, [1,1,1]);
+      MESH.sky = makeMesh(sk.v, sk.n, sk.c, sk.uv, sk.i);
+
+      // Soft Shadow Quad
+      const sh = {
+        v:[-1,0.06,-1, 1,0.06,-1, 1,0.06,1, -1,0.06,1],
+        n:[0,1,0, 0,1,0, 0,1,0, 0,1,0],
+        c:[1,1,1, 1,1,1, 1,1,1, 1,1,1],
+        uv:[0,0, 1,0, 1,1, 0,1],
+        i:[0,2,1, 0,3,2]
+      };
+      MESH.shadow = makeMesh(sh.v, sh.n, sh.c, sh.uv, sh.i);
+
+      // Unit Box & Sphere
+      const b = { v:[], n:[], c:[], uv:[], i:[] };
+      pushBox(b, 0,0,0, 1,1,1, [1,1,1]);
+      MESH.box = makeMesh(b.v, b.n, b.c, b.uv, b.i);
+
+      const sp = { v:[], n:[], c:[], uv:[], i:[] };
+      pushSphere(sp, 0,0,0, 1, 0.6, 1, 10, 7, [1,1,1]);
+      MESH.cloud = makeMesh(sp.v, sp.n, sp.c, sp.uv, sp.i);
+
+      // === HYPER-REALISTIC WARHORSE ===
+      // Powerful Mongolian steppe warhorse with muscular anatomy
+      const h = { v:[], n:[], c:[], uv:[], i:[] };
+      // Main body barrel - large muscular torso
+      pushSphere(h, 0, 1.08, 0.0, 0.52, 0.46, 1.12, 14, 10, [1,1,1]);
+      // Chest / shoulder mass
+      pushSphere(h, 0, 1.18, 0.78, 0.46, 0.44, 0.52, 12, 8, [0.98,0.98,0.97]);
+      // Rump / hindquarters - larger, rounder
+      pushSphere(h, 0, 1.16, -0.82, 0.48, 0.45, 0.54, 12, 8, [0.97,0.97,0.96]);
+      // Shoulder blade bumps
+      pushSphere(h, -0.28, 1.36, 0.58, 0.18, 0.14, 0.22, 8, 6, [0.96,0.96,0.95]);
+      pushSphere(h,  0.28, 1.36, 0.58, 0.18, 0.14, 0.22, 8, 6, [0.96,0.96,0.95]);
+      // Thick muscular neck - wide at base, tapering
+      pushCylinder(h, 0, 1.38, 0.82, 0, 2.06, 1.32, 0.34, 0.20, 12, [0.96,0.95,0.94]);
+      // Poll (top of neck/head connection)
+      pushSphere(h, 0, 2.08, 1.30, 0.22, 0.20, 0.24, 10, 7, [0.94,0.93,0.92]);
+      // Elongated horse head (not round - wedge shaped)
+      pushSphere(h, 0, 1.92, 1.68, 0.18, 0.22, 0.38, 10, 7, [0.92,0.92,0.91]);
+      // Muzzle
+      pushSphere(h, 0, 1.78, 2.08, 0.14, 0.16, 0.22, 8, 6, [0.90,0.90,0.89]);
+      // Nostrils (dark)
+      pushSphere(h, -0.07, 1.74, 2.26, 0.055, 0.04, 0.06, 5, 4, [0.18,0.14,0.11]);
+      pushSphere(h,  0.07, 1.74, 2.26, 0.055, 0.04, 0.06, 5, 4, [0.18,0.14,0.11]);
+      // Ears - pointy alert ears
+      pushCone(h, -0.14, 2.22, 1.28, 0.07, 0.01, 0.26, 5, [0.88,0.86,0.84]);
+      pushCone(h,  0.14, 2.22, 1.28, 0.07, 0.01, 0.26, 5, [0.88,0.86,0.84]);
+      // Dark flowing mane ridge along neck crest
+      pushBox(h,  0.0, 2.08, 1.08, 0.10, 0.70, 0.22, [0.14,0.10,0.07]);
+      pushBox(h,  0.0, 2.02, 0.90, 0.09, 0.60, 0.18, [0.16,0.12,0.08]);
+      pushBox(h,  0.0, 1.95, 0.72, 0.08, 0.50, 0.16, [0.14,0.10,0.07]);
+      // Multi-segment flowing tail
+      pushCylinder(h, 0, 1.22, -1.14, 0.0, 0.88, -1.52, 0.14, 0.09, 8, [0.14,0.10,0.07]);
+      pushCylinder(h, 0, 0.88, -1.52, 0.0, 0.52, -1.78, 0.09, 0.05, 6, [0.14,0.10,0.07]);
+      pushCylinder(h, 0, 0.52, -1.78, 0.0, 0.14, -1.95, 0.05, 0.02, 5, [0.16,0.12,0.08]);
+      // Leather saddle - shaped pad
+      pushBox(h, 0, 1.56, -0.08, 0.72, 0.14, 0.68, [0.42,0.20,0.10]);
+      pushBox(h, 0, 1.60,  0.26, 0.60, 0.10, 0.28, [0.52,0.26,0.14]); // front pommel
+      pushBox(h, 0, 1.60, -0.44, 0.60, 0.10, 0.28, [0.52,0.26,0.14]); // rear cantle
+      // Stirrup bars
+      pushBox(h, -0.44, 1.46, -0.06, 0.08, 0.26, 0.08, [0.35,0.18,0.08]);
+      pushBox(h,  0.44, 1.46, -0.06, 0.08, 0.26, 0.08, [0.35,0.18,0.08]);
+      MESH.horseBody = makeMesh(h.v, h.n, h.c, h.uv, h.i);
+
+      // === HYPER-REALISTIC HORSE LEG ===
+      // Upper leg (thigh/foreleg) - thick muscle
+      const lg = { v:[], n:[], c:[], uv:[], i:[] };
+      pushCylinder(lg, 0, 0.60, 0, 0, 0.14, 0, 0.14, 0.11, 8, [1,1,1]); // thigh
+      // Knee joint sphere
+      pushSphere(lg, 0, 0.12, 0, 0.12, 0.10, 0.12, 7, 5, [0.96,0.96,0.96]);
+      // Cannon bone - thin and straight
+      pushCylinder(lg, 0, 0.10, 0, 0, -0.28, 0, 0.088, 0.075, 7, [1,1,1]);
+      // Fetlock joint
+      pushSphere(lg, 0, -0.30, 0, 0.09, 0.08, 0.09, 6, 4, [0.90,0.88,0.86]);
+      // Pastern
+      pushCylinder(lg, 0, -0.30, 0, 0, -0.46, 0, 0.075, 0.070, 6, [0.92,0.90,0.88]);
+      // Solid dark hoof cone
+      pushCone(lg, 0, -0.46, 0, 0.09, 0.03, 0.14, 7, [0.14,0.11,0.09]);
+      MESH.leg = makeMesh(lg.v, lg.n, lg.c, lg.uv, lg.i);
+
+      // === HYPER-REALISTIC MONGOL WARRIOR RIDER ===
+      // Detailed Mongolian warrior in full armor on horseback
+      const r = { v:[], n:[], c:[], uv:[], i:[] };
+
+      // --- TORSO: Layered deel coat ---
+      // Main deel body cylinder - wide shoulders, narrower waist
+      pushCylinder(r, 0, 1.52, -0.06, 0, 2.28, -0.05, 0.38, 0.30, 12, [1,1,1]);
+      // Deel front panel left overlap (diagonal chest fold)
+      pushBox(r, -0.12, 1.88, 0.18, 0.28, 0.72, 0.09, [0.88,0.88,0.88]);
+      // Deel front panel right overlap
+      pushBox(r,  0.14, 1.88, 0.16, 0.22, 0.68, 0.08, [0.82,0.82,0.82]);
+      // Crimson decorative sash belt
+      pushCylinder(r, 0, 1.68, -0.06, 0, 1.82, -0.06, 0.37, 0.37, 12, [0.78,0.14,0.10]);
+      // Dark decorative sash detail stripe
+      pushCylinder(r, 0, 1.73, -0.06, 0, 1.77, -0.06, 0.38, 0.38, 12, [0.55,0.08,0.06]);
+
+      // --- RIDER LEGS gripping horse sides ---
+      // Left thigh
+      pushCylinder(r, -0.28, 1.56, 0.0, -0.38, 1.44, 0.28, 0.14, 0.12, 7, [0.86,0.86,0.85]);
+      // Right thigh
+      pushCylinder(r,  0.28, 1.56, 0.0,  0.38, 1.44, 0.28, 0.14, 0.12, 7, [0.86,0.86,0.85]);
+
+      // --- SHOULDERS & PAULDRONS ---
+      // Left shoulder sphere
+      pushSphere(r, -0.38, 2.22, -0.04, 0.17, 0.16, 0.17, 9, 7, [0.76,0.76,0.74]);
+      // Left pauldron armor plate
+      pushBox(r, -0.44, 2.18, -0.04, 0.22, 0.10, 0.28, [0.52,0.52,0.52]);
+      pushBox(r, -0.44, 2.10, -0.04, 0.20, 0.08, 0.26, [0.46,0.46,0.46]);
+      // Right shoulder sphere
+      pushSphere(r,  0.38, 2.22, -0.04, 0.17, 0.16, 0.17, 9, 7, [0.76,0.76,0.74]);
+      // Right pauldron armor plate
+      pushBox(r,  0.44, 2.18, -0.04, 0.22, 0.10, 0.28, [0.52,0.52,0.52]);
+      pushBox(r,  0.44, 2.10, -0.04, 0.20, 0.08, 0.26, [0.46,0.46,0.46]);
+
+      // --- ARMS ---
+      // Left arm (rein hand)
+      pushCylinder(r, -0.36, 2.18, -0.04, -0.44, 1.92, 0.22, 0.095, 0.08, 7, [0.88,0.88,0.86]);
+      // Left bracer
+      pushCylinder(r, -0.42, 2.00, 0.12, -0.44, 1.92, 0.22, 0.095, 0.085, 6, [0.42,0.32,0.18]);
+      // Right arm (bow arm - extended)
+      pushCylinder(r, 0.36, 2.18, -0.04, 0.46, 1.95, 0.30, 0.095, 0.08, 7, [0.88,0.88,0.86]);
+      // Right bracer (leather archer's bracer)
+      pushCylinder(r, 0.42, 2.06, 0.14, 0.44, 1.98, 0.28, 0.10, 0.09, 6, [0.38,0.26,0.14]);
+
+      // --- HEAD: Realistic Mongolian face ---
+      // Head - flattened sphere with high cheekbones
+      pushSphere(r, 0, 2.56, -0.02, 0.22, 0.26, 0.21, 12, 9, [0.84,0.68,0.54]);
+      // Cheekbone bumps (high cheeks - Mongolian features)
+      pushSphere(r, -0.17, 2.52, 0.08, 0.09, 0.07, 0.10, 6, 5, [0.80,0.64,0.50]);
+      pushSphere(r,  0.17, 2.52, 0.08, 0.09, 0.07, 0.10, 6, 5, [0.80,0.64,0.50]);
+      // Eyes (dark slits)
+      pushBox(r, -0.10, 2.57, 0.18, 0.06, 0.028, 0.025, [0.14,0.10,0.08]);
+      pushBox(r,  0.10, 2.57, 0.18, 0.06, 0.028, 0.025, [0.14,0.10,0.08]);
+      // Nose bridge
+      pushBox(r, 0, 2.52, 0.19, 0.05, 0.08, 0.04, [0.76,0.60,0.46]);
+      // Mustache (dark)
+      pushBox(r, 0, 2.46, 0.18, 0.12, 0.028, 0.025, [0.18,0.12,0.08]);
+      // Small goatee beard patch
+      pushSphere(r, 0, 2.40, 0.16, 0.06, 0.06, 0.06, 5, 4, [0.18,0.12,0.08]);
+
+      // --- HELMET: Elaborate fur-lined Mongol war helmet ---
+      // Inner fur ring (thick torus-like base)
+      pushCylinder(r, 0, 2.70, -0.02, 0, 2.76, -0.02, 0.30, 0.30, 12, [0.42,0.30,0.18]);
+      // Fur trim detail  
+      pushCone(r, 0, 2.68, -0.02, 0.32, 0.30, 0.10, 12, [0.32,0.22,0.12]);
+      // Steel helmet dome shell
+      pushSphere(r, 0, 2.80, -0.02, 0.26, 0.20, 0.26, 12, 8, [0.60,0.60,0.62]);
+      // Neck guard flaps
+      pushBox(r, -0.22, 2.68, -0.18, 0.14, 0.14, 0.12, [0.38,0.26,0.14]);
+      pushBox(r,  0.22, 2.68, -0.18, 0.14, 0.14, 0.12, [0.38,0.26,0.14]);
+      // Gold top finial spike
+      pushCone(r, 0, 2.98, -0.02, 0.06, 0.01, 0.26, 7, [0.82,0.65,0.22]);
+      // Gold band at helmet base
+      pushCylinder(r, 0, 2.70, -0.02, 0, 2.74, -0.02, 0.305, 0.305, 12, [0.78,0.60,0.20]);
+
+      // --- QUIVER (cylindrical, arrow stubs visible) ---
+      pushCylinder(r, -0.26, 2.08, -0.38, -0.26, 1.62, -0.42, 0.10, 0.10, 7, [0.42,0.26,0.12]);
+      // Quiver cap/top
+      pushCylinder(r, -0.26, 2.08, -0.38, -0.26, 2.14, -0.38, 0.11, 0.10, 7, [0.52,0.32,0.16]);
+      // Arrow stubs visible at top of quiver
+      pushCylinder(r, -0.22, 2.08, -0.36, -0.22, 2.24, -0.36, 0.022, 0.018, 4, [0.55,0.38,0.18]);
+      pushCylinder(r, -0.26, 2.08, -0.40, -0.26, 2.22, -0.40, 0.022, 0.018, 4, [0.55,0.38,0.18]);
+      pushCylinder(r, -0.30, 2.08, -0.37, -0.30, 2.20, -0.37, 0.022, 0.018, 4, [0.55,0.38,0.18]);
+      // Quiver decorative strap
+      pushBox(r, -0.26, 1.96, -0.08, 0.06, 0.60, 0.04, [0.62,0.38,0.18]);
+
+      // --- RECURVE BOW (3-segment bent shape) ---
+      // Upper bow limb (bent back)
+      pushCylinder(r, 0.46, 1.98, 0.30, 0.42, 2.28, 0.14, 0.038, 0.030, 6, [0.65,0.42,0.16]);
+      // Upper tip curve
+      pushCylinder(r, 0.42, 2.28, 0.14, 0.44, 2.46, 0.26, 0.030, 0.022, 5, [0.60,0.38,0.14]);
+      // Lower bow limb
+      pushCylinder(r, 0.46, 1.98, 0.30, 0.42, 1.68, 0.14, 0.038, 0.030, 6, [0.65,0.42,0.16]);
+      // Lower tip curve
+      pushCylinder(r, 0.42, 1.68, 0.14, 0.44, 1.52, 0.26, 0.030, 0.022, 5, [0.60,0.38,0.14]);
+      // Bow grip handle (wrapped)
+      pushCylinder(r, 0.46, 2.04, 0.30, 0.46, 1.92, 0.30, 0.048, 0.044, 6, [0.42,0.28,0.12]);
+      // Bowstring (thin line)
+      pushCylinder(r, 0.44, 2.46, 0.26, 0.44, 1.52, 0.26, 0.012, 0.012, 4, [0.90,0.88,0.80]);
+
+      MESH.rider = makeMesh(r.v, r.n, r.c, r.uv, r.i);
+
+      // Detailed Mongol Ger (Yurt) with wooden roof crown & rope bands
+      const g = { v:[], n:[], c:[], uv:[], i:[] };
+      pushCone(g, 0, 0, 0, 4.2, 4.2, 2.25, 16, [0.94, 0.89, 0.80]);
+      pushCone(g, 0, 0.9, 0, 4.24, 4.24, 0.14, 16, [0.45, 0.28, 0.16]); // rope band
+      pushCone(g, 0, 1.65, 0, 4.24, 4.24, 0.14, 16, [0.45, 0.28, 0.16]);
+      pushCone(g, 0, 2.25, 0, 4.38, 0.68, 1.72, 16, [0.97, 0.93, 0.85]); // roof felt
+      pushCone(g, 0, 3.92, 0, 0.72, 0.72, 0.28, 12, [0.72, 0.18, 0.14]); // toono crown
+      pushBox(g, 0, 1.05, 4.18, 1.25, 2.05, 0.25, [0.64, 0.22, 0.14]); // wooden carved door
+      MESH.yurt = makeMesh(g.v, g.n, g.c, g.uv, g.i);
+
+      // Detailed Pine Tree (tapered trunk + 4 organic layered boughs)
+      const t = { v:[], n:[], c:[], uv:[], i:[] };
+      pushCylinder(t, 0, 0, 0, 0, 2.1, 0, 0.32, 0.18, 8, [0.36, 0.24, 0.14]);
+      pushCone(t, 0, 1.2, 0, 2.0, 0.3, 2.0, 9, [0.14, 0.31, 0.15]);
+      pushCone(t, 0, 2.3, 0, 1.65, 0.2, 1.9, 9, [0.17, 0.36, 0.17]);
+      pushCone(t, 0, 3.4, 0, 1.25, 0.1, 1.7, 9, [0.20, 0.42, 0.20]);
+      pushCone(t, 0, 4.4, 0, 0.75, 0.0, 1.4, 8, [0.24, 0.46, 0.23]);
+      MESH.tree = makeMesh(t.v, t.n, t.c, t.uv, t.i);
+
+      // Jagged Boulder
+      const rk = { v:[], n:[], c:[], uv:[], i:[] };
+      pushSphere(rk, 0, 0.55, 0, 1.5, 0.95, 1.3, 7, 5, [0.46, 0.43, 0.39]);
+      pushSphere(rk, 0.8, 0.38, 0.4, 0.8, 0.6, 0.75, 6, 4, [0.40, 0.38, 0.35]);
+      MESH.rock = makeMesh(rk.v, rk.n, rk.c, rk.uv, rk.i);
+
+      // Detailed Wooden Bridge with posts & rails
+      const br = { v:[], n:[], c:[], uv:[], i:[] };
+      pushBox(br, 0, 0, 0, 7.2, 0.45, 14.2, [0.50, 0.34, 0.20]);
+      for (let pz = -6; pz <= 6; pz += 3) {
+        pushBox(br, -3.3, 0.75, pz, 0.35, 1.4, 0.35, [0.40, 0.25, 0.14]);
+        pushBox(br,  3.3, 0.75, pz, 0.35, 1.4, 0.35, [0.40, 0.25, 0.14]);
+      }
+      pushBox(br, -3.3, 1.25, 0, 0.24, 0.2, 13.6, [0.45, 0.29, 0.16]);
+      pushBox(br,  3.3, 1.25, 0, 0.24, 0.2, 13.6, [0.45, 0.29, 0.16]);
+      MESH.bridge = makeMesh(br.v, br.n, br.c, br.uv, br.i);
+
+      // === REALISTIC COMPOSITE ARROW MESH ===
+      // Wooden shaft + steel broadhead + 3 fletching fins
+      const aw = { v:[], n:[], c:[], uv:[], i:[] };
+      // Wooden shaft - tapered cylinder (thick at center, thin at nock)
+      pushCylinder(aw, 0,0,-0.95, 0,0,0.65, 0.040, 0.030, 8, [0.52,0.36,0.16]);
+      // Steel broadhead tip - sharp cone
+      pushCone(aw, 0,0,0.65, 0.052, 0.0, 0.32, 6, [0.72,0.72,0.78]);
+      // Broadhead blades - 2 flat cutting edges
+      pushBox(aw, 0.0, 0.0, 0.76, 0.012, 0.11, 0.26, [0.68,0.70,0.76]);
+      pushBox(aw, 0.0, 0.0, 0.76, 0.11, 0.012, 0.26, [0.68,0.70,0.76]);
+      // Nock (back end dark wood)
+      pushCylinder(aw, 0,0,-0.95, 0,0,-1.08, 0.030, 0.038, 6, [0.28,0.18,0.08]);
+      // Fletching fins - 3 feathers at 120° apart at tail end
+      // Fin 1 (top)
+      pushBox(aw, 0.0, 0.10, -0.80, 0.014, 0.18, 0.28, [0.90,0.88,0.84]);
+      // Fin 2 (lower left)
+      pushBox(aw, -0.088, -0.052, -0.80, 0.14, 0.014, 0.28, [0.86,0.84,0.80]);
+      // Fin 3 (lower right)
+      pushBox(aw,  0.088, -0.052, -0.80, 0.14, 0.014, 0.28, [0.86,0.84,0.80]);
+      // Wrapping thread at fletching base (gold/dark)
+      pushCylinder(aw, 0,0,-0.68, 0,0,-0.64, 0.044, 0.044, 6, [0.75,0.55,0.18]);
+      MESH.arrow = makeMesh(aw.v, aw.n, aw.c, aw.uv, aw.i);
+
+      // Grass Tuft (crossed blades)
+      const gr = { v:[], n:[], c:[], uv:[], i:[] };
+      pushCone(gr, -0.25, 0, 0, 0.12, 0.01, 0.85, 4, [0.36, 0.54, 0.22]);
+      pushCone(gr,  0.22, 0, 0.12, 0.11, 0.01, 0.72, 4, [0.42, 0.58, 0.25]);
+      pushCone(gr,  0.0, 0, -0.22, 0.10, 0.01, 0.92, 4, [0.32, 0.48, 0.20]);
+      MESH.grass = makeMesh(gr.v, gr.n, gr.c, gr.uv, gr.i);
+
+      // Detailed Water Plane
+      const w = { v:[], n:[], c:[], uv:[], i:[] };
+      const wN = 48, half = 165;
+      for (let iz = 0; iz <= wN; iz++) {
+        for (let ix = 0; ix <= wN; ix++) {
+          const wx = -half + (ix / wN) * (half * 2);
+          const wz = -half + (iz / wN) * (half * 2);
+          w.v.push(wx, -0.35, wz);
+          w.n.push(0, 1, 0);
+          w.c.push(0.14, 0.42, 0.58);
+          w.uv.push(ix / 4, iz / 4);
+        }
+      }
+      for (let iz = 0; iz < wN; iz++) {
+        for (let ix = 0; ix < wN; ix++) {
+          const a = iz * (wN + 1) + ix, b2 = a + 1, c2 = a + (wN + 1), d = c2 + 1;
+          w.i.push(a, c2, b2, b2, c2, d);
+        }
+      }
+      MESH.water = makeMesh(w.v, w.n, w.c, w.uv, w.i);
+    }
+
+    /* =========================================================
+       6. NATURAL FBM MOUNTAIN & RIVER TERRAIN
+       ========================================================= */
+    const WORLD_HALF = 155;
+    let state = {
+      mode: "menu", stageIdx: 0, score: 0, time: 0, dayTime: 0.35,
+      camYaw: 0, camDist: 25, camPos: [0, 20, 30], invVP: M4.create(),
+      player: null, allies: [], enemies: [], boss: null,
+      arrows: [], pickups: [], horses: [], fires: [], particles: [], floats: [],
+      props: [], tufts: [], clouds: [], mountains: [], lakes: [], bridges: [],
+      goalZone: null, bortePos: null, terrainMesh: null,
+      stars: Array.from({ length: 70 }, () => ({ a: Math.random() * Math.PI * 2, el: 0.18 + Math.random() * 0.72 }))
+    };
+
+    function riverCenterZ(x) {
+      return -35 + Math.sin(x * 0.025) * 32 + Math.cos(x * 0.012) * 14;
+    }
+
+    function ridgeNoise(x, z) {
+      const n1 = Math.sin(x * 0.08 + z * 0.05) * Math.cos(z * 0.09 - x * 0.04);
+      const n2 = Math.sin(x * 0.19 - z * 0.16) * 0.5;
+      const n3 = Math.cos(x * 0.37 + z * 0.31) * 0.25;
+      return (n1 + n2 + n3) * 0.57;
+    }
+
+    function rawTerrainHeight(x, z, mountains, lakes) {
+      let h = Math.sin(x * 0.035) * Math.cos(z * 0.035) * 1.15 + ridgeNoise(x * 0.5, z * 0.5) * 0.55;
+
+      for (const m of mountains) {
+        const dx = x - m.x, dz = z - m.z;
+        const d = Math.hypot(dx, dz);
+        if (d < m.r) {
+          const t = 1 - d / m.r;
+          const ang = Math.atan2(dz, dx);
+          const crag = 1 + 0.22 * Math.sin(ang * 5 + m.x * 0.1) + 0.16 * ridgeNoise(x * 0.9, z * 0.9);
+          h += (t * t * (3 - 2 * t)) * m.h * crag;
+        }
+      }
+
+      const rz = riverCenterZ(x);
+      const rd = Math.abs(z - rz);
+      if (rd < 11.5) {
+        const t = 1 - rd / 11.5;
+        h -= t * t * 3.1;
+      }
+
+      for (const lk of lakes) {
+        const ld = Math.hypot((x - lk.x) / lk.rx, (z - lk.z) / lk.rz);
+        if (ld < 1) {
+          const t = 1 - ld;
+          h -= t * t * 3.3;
+        }
+      }
+      return h;
+    }
+
+    function getGroundY(x, z) {
+      for (const br of state.bridges) {
+        if (Math.abs(x - br.x) < 4.2 && Math.abs(z - br.z) < 7.2) return 0.45;
+      }
+      return Math.max(-0.65, rawTerrainHeight(x, z, state.mountains, state.lakes));
+    }
+
+    function isInWater(x, z) {
+      for (const br of state.bridges) {
+        if (Math.abs(x - br.x) < 4.2 && Math.abs(z - br.z) < 7.2) return false;
+      }
+      return rawTerrainHeight(x, z, state.mountains, state.lakes) < -0.45;
+    }
+
+    function buildTerrainMesh(snowMode) {
+      const N = 120;
+      const step = (WORLD_HALF * 2) / N;
+      const heights = [];
+      for (let iz = 0; iz <= N; iz++) {
+        for (let ix = 0; ix <= N; ix++) {
+          heights.push(rawTerrainHeight(-WORLD_HALF + ix * step, -WORLD_HALF + iz * step, state.mountains, state.lakes));
+        }
+      }
+
+      const v = [], n = [], c = [], uv = [], idx = [];
+      const at = (ix, iz) => heights[iz * (N + 1) + ix];
+      for (let iz = 0; iz <= N; iz++) {
+        for (let ix = 0; ix <= N; ix++) {
+          const x = -WORLD_HALF + ix * step, z = -WORLD_HALF + iz * step, h = at(ix, iz);
+          v.push(x, h, z);
+          uv.push(ix * 0.45, iz * 0.45);
+
+          const hL = at(Math.max(0, ix - 1), iz), hR = at(Math.min(N, ix + 1), iz);
+          const hD = at(ix, Math.max(0, iz - 1)), hU = at(ix, Math.min(N, iz + 1));
+          let nx = hL - hR, ny = 2 * step, nz = hD - hU;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          nx /= len; ny /= len; nz /= len;
+          n.push(nx, ny, nz);
+
+          let col;
+          if (h < -0.15) col = [0.72, 0.62, 0.44];
+          else if (h > 9.5 || (snowMode && h > 5.2)) col = [0.94, 0.96, 0.99];
+          else if (h > 4.0 || ny < 0.78) col = [0.48, 0.44, 0.39];
+          else if (h > 1.8) col = snowMode ? [0.46, 0.50, 0.40] : [0.36, 0.46, 0.25];
+          else col = snowMode ? [0.44, 0.52, 0.42] : [0.32, 0.50, 0.22];
+          c.push(col[0], col[1], col[2]);
+        }
+      }
+      for (let iz = 0; iz < N; iz++) {
+        for (let ix = 0; ix < N; ix++) {
+          const a = iz * (N + 1) + ix, b2 = a + 1, c2 = a + (N + 1), d = c2 + 1;
+          idx.push(a, c2, b2, b2, c2, d);
+        }
+      }
+      return makeMesh(v, n, c, uv, idx);
+    }
+
+    /* =========================================================
+       7. STAGE SETUP & GAMEPLAY
+       ========================================================= */
+    const dist2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    function lerpAngle(a, b, t) {
+      let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (d < -Math.PI) d += Math.PI * 2;
+      return a + d * t;
+    }
+
+    function buildClouds() {
+      state.clouds = Array.from({ length: 16 }, () => ({
+        x: rand(-170, 170), y: rand(44, 62), z: rand(-170, 170),
+        sx: rand(9, 18), sy: rand(2.5, 4.5), sz: rand(6, 12), spd: rand(1.2, 2.6)
+      }));
+    }
+
+    function startStage(idx) {
+      const cfg = STAGES[idx];
+      state.stageIdx = idx; state.dayTime = cfg.startTime; state.camYaw = 0;
+      state.arrows = []; state.particles = []; state.floats = [];
+      state.pickups = []; state.horses = []; state.fires = [];
+      state.enemies = []; state.boss = null; state.goalZone = null; state.bortePos = null;
+
+      state.mountains = [
+        { x: -75, z: -72, r: 34, h: 18 }, { x: 55, z: -82, r: 38, h: 21 },
+        { x: -58, z: 58,  r: 30, h: 15 }, { x: 74, z: 55,  r: 35, h: 18 },
+        { x: 10,  z: -2,  r: 22, h: 12 }, { x: 110, z: -15, r: 28, h: 16 }
+      ];
+      state.lakes = [{ x: -24, z: 78, rx: 24, ry: 17 }, { x: 85, z: 88, rx: 19, ry: 14 }];
+      state.bridges = [{ x: -45, z: riverCenterZ(-45) }, { x: 45, z: riverCenterZ(45) }];
+      state.terrainMesh = buildTerrainMesh(cfg.snow);
+      buildClouds();
+
+      const spawnX = -105, spawnZ = 18;
+      state.player = {
+        x: spawnX, z: spawnZ, y: getGroundY(spawnX, spawnZ), ry: Math.PI / 2,
+        aimX: spawnX + 12, aimZ: spawnZ,
+        hp: 120, maxHp: 120, stamina: 100, maxStamina: 100, speed: 19,
+        shootCd: 0, dashTimer: 0, dashCd: 0, invuln: 0, cd1: 0, cd2: 0, cd3: 0, gallop: 0
+      };
+
+      state.allies = cfg.allies.map((a, i) => ({
+        name: a.name, color: a.color,
+        x: spawnX - 6, z: spawnZ + (i - 1) * 5, y: 0, ry: Math.PI / 2,
+        shootCd: rand(0.4, 1.0), gallop: rand(0, 6)
+      }));
+
+      const pickSpot = (minX, maxX, minZ, maxZ) => {
+        for (let k = 0; k < 25; k++) {
+          const x = rand(minX, maxX), z = rand(minZ, maxZ);
+          const h = rawTerrainHeight(x, z, state.mountains, state.lakes);
+          if (h > 0 && h < 3.6) return { x, z };
+        }
+        return { x: rand(minX, maxX), z: rand(minZ, maxZ) };
+      };
+
+      state.props = [];
+      for (let i = 0; i < 72; i++) {
+        const pt = pickSpot(-138, 138, -138, 138);
+        state.props.push({ type: Math.random() < 0.72 ? "tree" : "rock", x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), s: rand(0.85, 1.45), ry: rand(0, 6) });
+      }
+      for (let i = 0; i < 4; i++) {
+        const pt = pickSpot(30, 125, -95, 95);
+        state.props.push({ type: "yurt", x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), s: 1, ry: rand(-0.6, 0.6) });
+      }
+      state.tufts = [];
+      for (let i = 0; i < 160; i++) {
+        const pt = pickSpot(-136, 136, -136, 136);
+        state.tufts.push({ x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), s: rand(0.8, 1.4) });
+      }
+
+      if (cfg.type === "escape") {
+        for (let i = 0; i < cfg.targetPickups; i++) {
+          const pt = pickSpot(-55, 85, -95, 65);
+          state.pickups.push({ kind: "quest_arrow", x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), collected: false });
+        }
+        state.goalZone = { x: 112, z: -78, y: getGroundY(112, -78), r: 8 };
+      } else if (cfg.type === "horses") {
+        for (let i = 0; i < cfg.targetHorses; i++) {
+          const pt = pickSpot(-65, 120, -110, 110);
+          state.horses.push({ x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), vx: rand(-4, 4), vz: rand(-4, 4), ry: 0, rescued: false, gallop: rand(0, 6) });
+        }
+      } else if (cfg.type === "fires_boss") {
+        for (let i = 0; i < cfg.targetFires; i++) {
+          const pt = pickSpot(-55, 65, -95 + i * 44, -65 + i * 44);
+          state.fires.push({ x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), lit: false });
+        }
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const pt = pickSpot(-65, 105, -95, 95);
+        state.pickups.push({ kind: "airag", x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), collected: false });
+      }
+
+      for (let i = 0; i < cfg.enemyCount; i++) {
+        const pt = pickSpot(-40, 125, -115, 115);
+        const archer = i % 3 === 0;
+        state.enemies.push({
+          x: pt.x, z: pt.z, y: getGroundY(pt.x, pt.z), ry: -Math.PI / 2,
+          hp: archer ? 50 : 75, maxHp: archer ? 50 : 75,
+          speed: archer ? 9.5 : 12.2, archer, shootCd: rand(0.9, 2.2), hitFlash: 0, gallop: rand(0, 6)
+        });
+      }
+
+      if (cfg.boss) {
+        const bx = 95, bz = 12;
+        state.boss = {
+          name: cfg.boss.name, x: bx, z: bz, y: getGroundY(bx, bz), ry: -Math.PI / 2,
+          hp: cfg.boss.hp, maxHp: cfg.boss.hp, speed: cfg.boss.speed, color: cfg.boss.color,
+          shootCd: 1.2, hitFlash: 0, gallop: 0, active: cfg.type !== "fires_boss"
+        };
+        if (idx === 2) state.bortePos = { x: 118, z: 22, y: getGroundY(118, 22) };
+      }
+
+      showStageIntro();
+    }
+
+    /* =========================================================
+       8. INPUT & COMBAT
+       ========================================================= */
+    const keys = {};
+    const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false, rDown: false, lastX: 0 };
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (e.key === "Escape" || k === "p") {
+        if (state.mode === "playing") showPause();
+        else if (state.mode === "paused") { state.mode = "playing"; overlay.classList.add("hidden"); }
+      }
+      if (state.mode === "playing") {
+        if (e.key === "Shift") triggerDash();
+        if (k === "1") triggerSkill1();
+        if (k === "2") triggerSkill2();
+        if (k === "3") triggerSkill3();
+        if (k === "t") state.dayTime = (state.dayTime + 0.25) % 1;
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - rect.left;
+      mouse.y = e.clientY - rect.top;
+      if (mouse.rDown) state.camYaw -= (e.clientX - mouse.lastX) * 0.008;
+      mouse.lastX = e.clientX;
+    });
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 2) { mouse.rDown = true; mouse.lastX = e.clientX; }
+      else if (e.button === 0) mouse.down = true;
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 2) mouse.rDown = false;
+      else if (e.button === 0) mouse.down = false;
+    });
+    canvas.addEventListener("wheel", (e) => {
+      state.camDist = clamp(state.camDist + Math.sign(e.deltaY) * 2.2, 13, 42);
+    }, { passive: true });
+
+    document.getElementById("btn-time").onclick = () => { state.dayTime = (state.dayTime + 0.25) % 1; Sound.play(392, 0.1, "sine", 0.06); };
+    document.getElementById("btn-sound").onclick = () => Sound.toggle();
+    document.getElementById("btn-lang").onclick = () => { lang = lang === "mn" ? "en" : "mn"; updateHudLabels(); };
+    document.getElementById("btn-pause").onclick = () => state.mode === "playing" && showPause();
+    document.getElementById("slot-dash").onclick = () => state.mode === "playing" && triggerDash();
+    document.getElementById("slot-1").onclick = () => state.mode === "playing" && triggerSkill1();
+    document.getElementById("slot-2").onclick = () => state.mode === "playing" && triggerSkill2();
+    document.getElementById("slot-3").onclick = () => state.mode === "playing" && triggerSkill3();
+
+    function spawnFloat(x, y, z, text, color = "#ffd97d") { state.floats.push({ x, y, z, text, color, life: 1.0 }); }
+    function spawnParticles(x, y, z, col, count = 6) {
+      for (let i = 0; i < count; i++) {
+        state.particles.push({ x, y, z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), col, size: rand(0.2, 0.42), life: rand(0.3, 0.65) });
+      }
+    }
+    function shootArrow(x, y, z, yaw, fromPlayer, dmg = 28, speed = 54, col = [1, 0.85, 0.45]) {
+      state.arrows.push({ x, y: y + 2.0, z, vx: Math.sin(yaw)*speed, vy: 2.2, vz: Math.cos(yaw)*speed, ry: yaw, fromPlayer, dmg, col, life: 1.4 });
+    }
+
+    function triggerDash() {
+      const p = state.player;
+      if (p.dashCd > 0 || p.stamina < 25) return;
+      p.stamina -= 25; p.dashTimer = 0.25; p.invuln = 0.32; p.dashCd = 1.4;
+      Sound.dash(); spawnParticles(p.x, p.y + 0.4, p.z, [1, 0.85, 0.45], 10);
+    }
+    function triggerSkill1() {
+      const p = state.player;
+      if (p.cd1 > 0) return;
+      p.cd1 = 4.5; Sound.volley();
+      for (let i = -2; i <= 2; i++) shootArrow(p.x, p.y, p.z, p.ry + i * 0.14, true, 32, 58, [1, 0.65, 0.2]);
+      spawnFloat(p.x, p.y + 3.6, p.z, lang === "mn" ? "Таван Сум!" : "5-Arrow Volley!", "#ffaa33");
+    }
+    function triggerSkill2() {
+      const p = state.player;
+      if (p.cd2 > 0) return;
+      p.cd2 = 7.0; Sound.warCry();
+      spawnParticles(p.x, p.y + 1, p.z, [0.95, 0.35, 0.25], 18);
+      state.enemies.forEach(en => {
+        if (dist2D(p, en) < 16) {
+          en.hp -= 55; en.hitFlash = 0.2;
+          const a = Math.atan2(en.x - p.x, en.z - p.z);
+          en.x += Math.sin(a) * 5; en.z += Math.cos(a) * 5;
+          spawnFloat(en.x, en.y + 3.2, en.z, "-55", "#ff7b72");
+        }
+      });
+      if (state.boss && state.boss.active && dist2D(p, state.boss) < 18) {
+        state.boss.hp -= 50; state.boss.hitFlash = 0.2;
+        spawnFloat(state.boss.x, state.boss.y + 4, state.boss.z, "-50", "#ff7b72");
+      }
+      spawnFloat(p.x, p.y + 3.8, p.z, lang === "mn" ? "УУХАЙ!" : "WAR CRY!", "#ffd97d");
+    }
+    function triggerSkill3() {
+      const p = state.player;
+      if (p.cd3 > 0) return;
+      p.cd3 = 10.0; p.hp = clamp(p.hp + 45, 0, p.maxHp); p.stamina = p.maxStamina;
+      Sound.pickup(); spawnParticles(p.x, p.y + 1, p.z, [0.35, 0.9, 0.55], 12);
+      spawnFloat(p.x, p.y + 3.6, p.z, "+45 ❤️", "#5cd68d");
+    }
+    function damagePlayer(amt) {
+      const p = state.player;
+      p.hp = Math.max(0, p.hp - amt); p.invuln = 0.55; Sound.hurt();
+      spawnFloat(p.x, p.y + 3.4, p.z, "-" + amt, "#ff4d4d");
+      if (p.hp <= 0) showGameOver();
+    }
+
+    function constrainTerrain(ent) {
+      ent.x = clamp(ent.x, -WORLD_HALF + 6, WORLD_HALF - 6);
+      ent.z = clamp(ent.z, -WORLD_HALF + 6, WORLD_HALF - 6);
+      for (const m of state.mountains) {
+        const d = Math.hypot(ent.x - m.x, ent.z - m.z);
+        const minD = m.r * 0.42;
+        if (d < minD && d > 0.001) {
+          ent.x = m.x + ((ent.x - m.x) / d) * minD;
+          ent.z = m.z + ((ent.z - m.z) / d) * minD;
+        }
+      }
+      ent.y = getGroundY(ent.x, ent.z);
+    }
+
+    /* =========================================================
+       9. UPDATE LOOP
+       ========================================================= */
+    function update(dt) {
+      if (state.mode !== "playing") return;
+      state.time += dt;
+      state.dayTime = (state.dayTime + dt / 48) % 1;
+      state.clouds.forEach(c => { c.x += c.spd * dt; if (c.x > 180) c.x = -180; });
+
+      if (keys["q"]) state.camYaw += 1.9 * dt;
+      if (keys["e"]) state.camYaw -= 1.9 * dt;
+
+      const p = state.player;
+      const cfg = STAGES[state.stageIdx];
+      p.shootCd = Math.max(0, p.shootCd - dt); p.dashCd = Math.max(0, p.dashCd - dt);
+      p.dashTimer = Math.max(0, p.dashTimer - dt); p.invuln = Math.max(0, p.invuln - dt);
+      p.cd1 = Math.max(0, p.cd1 - dt); p.cd2 = Math.max(0, p.cd2 - dt); p.cd3 = Math.max(0, p.cd3 - dt);
+      if (p.dashTimer <= 0) p.stamina = clamp(p.stamina + 18 * dt, 0, p.maxStamina);
+
+      let inX = 0, inZ = 0;
+      if (keys["w"] || keys["arrowup"]) inZ -= 1;
+      if (keys["s"] || keys["arrowdown"]) inZ += 1;
+      if (keys["a"] || keys["arrowleft"]) inX -= 1;
+      if (keys["d"] || keys["arrowright"]) inX += 1;
+
+      const inWater = isInWater(p.x, p.z);
+      if (inX !== 0 || inZ !== 0) {
+        const len = Math.hypot(inX, inZ); inX /= len; inZ /= len;
+        const c = Math.cos(state.camYaw), s = Math.sin(state.camYaw);
+        const wx = inX * c + inZ * s, wz = -inX * s + inZ * c;
+        const spd = p.speed * (p.dashTimer > 0 ? 2.2 : 1) * (inWater ? 0.72 : 1);
+        p.x += wx * spd * dt; p.z += wz * spd * dt;
+        p.gallop += dt * (p.dashTimer > 0 ? 18 : 11);
+        const step = Math.floor(p.gallop / Math.PI);
+        if (step !== Sound.hoofMark) { Sound.hoofMark = step; Sound.hoof(inWater, p.dashTimer > 0); }
+        if (Math.random() < (inWater ? 0.65 : 0.25)) {
+          spawnParticles(p.x, p.y + 0.3, p.z, inWater ? [0.65, 0.88, 1.0] : [0.70, 0.60, 0.42], 1);
+        }
+        if (!(mouse.down || keys[" "])) p.ry = lerpAngle(p.ry, Math.atan2(wx, wz), Math.min(1, dt * 9));
+      }
+      constrainTerrain(p);
+
+      // Smoke wisps rising from lit campfires & yurts
+      if (Math.random() < 0.25) {
+        state.fires.forEach(f => {
+          if (f.lit) spawnParticles(f.x, f.y + 1.8, f.z, [1.0, 0.55, 0.15], 1);
+        });
+      }
+
+      const nx = (mouse.x / canvas.width) * 2 - 1, ny = 1 - (mouse.y / canvas.height) * 2;
+      const p0 = M4.transformPoint(state.invVP, nx, ny, -1);
+      const p1 = M4.transformPoint(state.invVP, nx, ny, 1);
+      const dy = p1[1] - p0[1];
+      if (Math.abs(dy) > 0.0001) {
+        const t = (p.y - p0[1]) / dy;
+        if (t > 0) { p.aimX = p0[0] + (p1[0] - p0[0]) * t; p.aimZ = p0[2] + (p1[2] - p0[2]) * t; }
+      }
+      const aimYaw = Math.atan2(p.aimX - p.x, p.aimZ - p.z);
+      if (mouse.down || keys[" "] || (inX === 0 && inZ === 0)) {
+        p.ry = lerpAngle(p.ry, aimYaw, Math.min(1, dt * 14));
+      }
+
+      if ((mouse.down || keys[" "]) && p.shootCd <= 0) {
+        p.shootCd = 0.24;
+        shootArrow(p.x, p.y, p.z, aimYaw, true, 28, 56, [1, 0.85, 0.4]);
+        Sound.bow();
+      }
+
+      state.allies.forEach((al, idx) => {
+        const tx = p.x - 5 + Math.cos(state.time * 1.4 + idx * 2.1) * 4.5;
+        const tz = p.z + Math.sin(state.time * 1.4 + idx * 2.1) * 5.5;
+        const dx = tx - al.x, dz = tz - al.z, d = Math.hypot(dx, dz);
+        if (d > 1.2) {
+          al.x += (dx / d) * 17.5 * dt; al.z += (dz / d) * 17.5 * dt;
+          al.ry = lerpAngle(al.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
+          al.gallop += dt * 10;
+        }
+        constrainTerrain(al);
+        al.shootCd -= dt;
+        if (al.shootCd <= 0) {
+          let near = null, best = 36;
+          for (const en of state.enemies) { const ed = dist2D(al, en); if (ed < best) { best = ed; near = en; } }
+          if (!near && state.boss && state.boss.active && dist2D(al, state.boss) < 38) near = state.boss;
+          if (near) {
+            const yaw = Math.atan2(near.x - al.x, near.z - al.z);
+            al.ry = yaw; shootArrow(al.x, al.y, al.z, yaw, true, 18, 50, al.color); al.shootCd = rand(0.95, 1.4);
+          } else al.shootCd = 0.4;
+        }
+      });
+
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const en = state.enemies[i];
+        en.hitFlash = Math.max(0, en.hitFlash - dt);
+        const d = dist2D(p, en), aggro = cfg.type === "escape" ? 32 : 55;
+        if (d < aggro) {
+          const yaw = Math.atan2(p.x - en.x, p.z - en.z);
+          en.ry = lerpAngle(en.ry, yaw, Math.min(1, dt * 8));
+          en.gallop += dt * 9;
+          if (en.archer) {
+            if (d > 22) { en.x += Math.sin(yaw)*en.speed*dt; en.z += Math.cos(yaw)*en.speed*dt; }
+            else if (d < 13) { en.x -= Math.sin(yaw)*en.speed*0.7*dt; en.z -= Math.cos(yaw)*en.speed*0.7*dt; }
+            en.shootCd -= dt;
+            if (en.shootCd <= 0) { shootArrow(en.x, en.y, en.z, yaw, false, 12, 35, [1, 0.35, 0.35]); en.shootCd = rand(1.4, 2.2); }
+          } else {
+            en.x += Math.sin(yaw)*en.speed*dt; en.z += Math.cos(yaw)*en.speed*dt;
+            if (d < 2.3 && p.invuln <= 0) damagePlayer(14);
+          }
+          constrainTerrain(en);
+        }
+        if (en.hp <= 0) {
+          state.score += 100; spawnParticles(en.x, en.y + 1.5, en.z, [1, 0.5, 0.25], 12);
+          state.enemies.splice(i, 1);
+        }
+      }
+
+      if (state.boss) {
+        const b = state.boss;
+        b.hitFlash = Math.max(0, b.hitFlash - dt);
+        if (!b.active && dist2D(p, b) < 38) b.active = true;
+        if (b.active) {
+          const d = dist2D(p, b), yaw = Math.atan2(p.x - b.x, p.z - b.z);
+          b.ry = lerpAngle(b.ry, yaw, Math.min(1, dt * 7)); b.gallop += dt * 8;
+          b.x += Math.sin(yaw)*b.speed*dt; b.z += Math.cos(yaw)*b.speed*dt;
+          constrainTerrain(b);
+          if (d < 3.0 && p.invuln <= 0) damagePlayer(20);
+          b.shootCd -= dt;
+          if (b.shootCd <= 0) {
+            const cnt = b.hp < b.maxHp * 0.5 ? 5 : 3;
+            for (let k = -Math.floor(cnt/2); k <= Math.floor(cnt/2); k++) shootArrow(b.x, b.y, b.z, yaw + k*0.2, false, 15, 39, [1, 0.25, 0.25]);
+            b.shootCd = 1.5;
+          }
+        }
+        if (b.hp <= 0) {
+          state.score += 500; spawnParticles(b.x, b.y + 2, b.z, [1, 0.85, 0.4], 24);
+          state.boss = null;
+          if (!(cfg.id === 2 && state.bortePos)) { showStageClear(); return; }
+        }
+      }
+
+      state.horses.forEach(h => {
+        if (h.rescued) return;
+        h.gallop += dt * 7; h.x += h.vx * dt; h.z += h.vz * dt;
+        h.ry = lerpAngle(h.ry, Math.atan2(h.vx, h.vz), Math.min(1, dt * 8));
+        if (Math.abs(h.x) > WORLD_HALF - 15) h.vx *= -1;
+        if (Math.abs(h.z) > WORLD_HALF - 15) h.vz *= -1;
+        constrainTerrain(h);
+        if (dist2D(p, h) < 3.6) { h.rescued = true; state.score += 120; Sound.pickup(); spawnFloat(h.x, h.y + 3, h.z, "🐎 +1", "#ffd97d"); }
+      });
+
+      state.fires.forEach(f => {
+        if (!f.lit && dist2D(p, f) < 4.5) {
+          f.lit = true; state.score += 150; Sound.fireLit();
+          spawnParticles(f.x, f.y + 1, f.z, [1, 0.55, 0.15], 14);
+          spawnFloat(f.x, f.y + 3.5, f.z, "🔥", "#ffaa33");
+          if (state.fires.every(x => x.lit) && state.boss) {
+            state.boss.active = true;
+            spawnFloat(p.x, p.y + 4, p.z, lang === "mn" ? "Таян хан гарч ирлээ!" : "Tayang Khan approaches!", "#ff7b72");
+          }
+        }
+      });
+
+      state.pickups.forEach(pk => {
+        if (pk.collected) return;
+        if (dist2D(p, pk) < 3.4) {
+          pk.collected = true; Sound.pickup();
+          if (pk.kind === "airag") { p.hp = clamp(p.hp + 35, 0, p.maxHp); spawnFloat(pk.x, pk.y + 2.8, pk.z, "+35 ❤️", "#5cd68d"); }
+          else { state.score += 150; spawnFloat(pk.x, pk.y + 2.8, pk.z, "🏹 +1", "#ffd97d"); }
+        }
+      });
+
+      for (let i = state.arrows.length - 1; i >= 0; i--) {
+        const ar = state.arrows[i];
+        ar.x += ar.vx * dt; ar.y += ar.vy * dt; ar.z += ar.vz * dt;
+        ar.vy -= 4.5 * dt; ar.life -= dt;
+        let hit = false;
+        if (ar.fromPlayer) {
+          for (const en of state.enemies) {
+            if (dist2D(ar, en) < 2.2) {
+              en.hp -= ar.dmg; en.hitFlash = 0.14; Sound.hit();
+              spawnFloat(en.x, en.y + 3, en.z, "-" + ar.dmg, "#ffd97d");
+              spawnParticles(ar.x, ar.y, ar.z, [1, 0.8, 0.3], 4);
+              hit = true; break;
+            }
+          }
+          if (!hit && state.boss && state.boss.active && dist2D(ar, state.boss) < 2.9) {
+            state.boss.hp -= ar.dmg; state.boss.hitFlash = 0.14; Sound.hit();
+            spawnFloat(state.boss.x, state.boss.y + 4, state.boss.z, "-" + ar.dmg, "#ffd97d");
+            spawnParticles(ar.x, ar.y, ar.z, [1, 0.5, 0.25], 5);
+            hit = true;
+          }
+        } else if (dist2D(ar, p) < 1.9 && p.invuln <= 0) { damagePlayer(ar.dmg); hit = true; }
+        if (!hit && ar.y < rawTerrainHeight(ar.x, ar.z, state.mountains, state.lakes)) hit = true;
+        if (hit || ar.life <= 0) state.arrows.splice(i, 1);
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.z += pt.vz * dt;
+        pt.vy -= 14 * dt; pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+      for (let i = state.floats.length - 1; i >= 0; i--) {
+        const fl = state.floats[i]; fl.y += 2.2 * dt; fl.life -= dt;
+        if (fl.life <= 0) state.floats.splice(i, 1);
+      }
+
+      if (cfg.type === "escape") {
+        const got = state.pickups.filter(x => x.kind === "quest_arrow" && x.collected).length;
+        if (got >= cfg.targetPickups && state.goalZone && dist2D(p, state.goalZone) < state.goalZone.r) { state.score += 300; showStageClear(); }
+      } else if (cfg.type === "horses") {
+        if (state.horses.every(h => h.rescued)) { state.score += 350; showStageClear(); }
+      } else if (cfg.id === 2 && !state.boss && state.bortePos) {
+        if (dist2D(p, state.bortePos) < 6) { state.score += 400; showStageClear(); }
+      }
+
+      updateHudValues();
+    }
+
+    /* =========================================================
+       10. REALISTIC 3D RENDERING
+       ========================================================= */
+    function bindAndDraw(mesh, modelMat, vpMat, mode = 0, tex = null, hitFlash = 0, tint = [1, 1, 1]) {
+      gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, modelMat));
+      gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+      gl.uniform1f(loc.uMode, mode);
+      gl.uniform1f(loc.uHitFlash, hitFlash);
+      gl.uniform3fv(loc.uTint, tint);
+      if (tex) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(loc.uTex, 0);
+        gl.uniform1f(loc.uUseTex, 1.0);
+      } else {
+        gl.uniform1f(loc.uUseTex, 0.0);
+      }
+
+      const bindAttr = (buf, attr, size) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.vertexAttribPointer(attr, size, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(attr);
+      };
+      bindAttr(mesh.vb, loc.aPos, 3);
+      bindAttr(mesh.nb, loc.aNorm, 3);
+      bindAttr(mesh.cb, loc.aCol, 3);
+      bindAttr(mesh.uvb, loc.aUV, 2);
+
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    }
+
+    function drawShadow(vp, x, y, z, rx, rz) {
+      bindAndDraw(MESH.shadow, M4.trs(x, y + 0.04, z, 0, rx, 1, rz), vp, 3.0, TEX.shadow);
+    }
+
+    function drawRider3D(vp, x, y, z, ry, bodyCol, horseCol, gallop, scale = 1, hitFlash = 0) {
+      drawShadow(vp, x, y, z, 1.55 * scale, 2.1 * scale);
+      const bob = Math.abs(Math.sin(gallop)) * 0.18;
+      const gallopLean = Math.sin(gallop * 0.5) * 0.06; // subtle forward lean during gallop
+      // Horse body with coat texture
+      bindAndDraw(MESH.horseBody, M4.trs(x, y + bob, z, ry, scale, scale, scale), vp, 0, TEX.coat, hitFlash, horseCol);
+      // Rider with forward lean (rx = -0.14 always + gallop lean) using armor texture
+      const riderLean = -0.14 + gallopLean;
+      bindAndDraw(MESH.rider, M4.trsFull(x, y + bob * 1.1, z, riderLean, ry, scale, scale, scale), vp, 0, TEX.armor, hitFlash, bodyCol);
+      // Legs with coat texture
+      const legOff = [[0.26, 0.64], [-0.26, 0.64], [0.28, -0.68], [-0.28, -0.68]];
+      const c = Math.cos(ry), s = Math.sin(ry);
+      legOff.forEach((lo, i) => {
+        const swing = Math.sin(gallop + i * Math.PI * 0.5) * 0.52;
+        const lx = x + (lo[0]*c + lo[1]*s) * scale;
+        const lz = z + (-lo[0]*s + lo[1]*c) * scale;
+        bindAndDraw(MESH.leg, M4.trsFull(lx, y + 0.56 * scale, lz, swing, ry, scale, scale, scale), vp, 0, TEX.coat, hitFlash, horseCol);
+      });
+    }
+
+    function computeSkyAndSun(dayTime) {
+      const ang = (dayTime - 0.25) * Math.PI * 2;
+      const sy = Math.sin(ang), sx = Math.cos(ang), sz = -0.38;
+      const isNight = sy < 0;
+      const dayF = clamp((sy + 0.16) / 0.62, 0, 1);
+      const duskF = Math.max(0, 1 - Math.abs(sy) * 3.4);
+
+      const skyTop = [
+        0.04 + dayF * 0.14 + duskF * 0.16,
+        0.06 + dayF * 0.36 + duskF * 0.08,
+        0.14 + dayF * 0.68 + duskF * 0.05
+      ];
+      const skyHoriz = [
+        0.08 + dayF * 0.44 + duskF * 0.42,
+        0.10 + dayF * 0.54 + duskF * 0.18,
+        0.20 + dayF * 0.62 + duskF * 0.04
+      ];
+      const sunDir = isNight ? [-sx, -sy, -sz] : [sx, sy, sz];
+      const sunCol = isNight
+        ? [0.28, 0.38, 0.64]
+        : [0.95 + duskF * 0.25, 0.84 - duskF * 0.18, 0.66 - duskF * 0.32];
+      const ambient = [
+        0.12 + dayF * 0.30 + duskF * 0.08,
+        0.14 + dayF * 0.32 + duskF * 0.02,
+        0.24 + dayF * 0.28
+      ];
+      return { skyTop, skyHoriz, sunDir, sunCol, ambient, dayF, isNight };
+    }
+
+    function render3D() {
+      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      }
+
+      const sky = computeSkyAndSun(state.dayTime);
+      gl.clearColor(sky.skyHoriz[0], sky.skyHoriz[1], sky.skyHoriz[2], 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      const p = state.player || { x: 0, y: 0, z: 0, ry: 0, aimX: 10, aimZ: 0, gallop: 0 };
+      const camH = state.camDist * 0.62;
+      const eye = [p.x + Math.sin(state.camYaw)*state.camDist, p.y + camH, p.z + Math.cos(state.camYaw)*state.camDist];
+      const target = [p.x, p.y + 1.9, p.z];
+      state.camPos = eye;
+
+      const proj = M4.perspective(0.84, canvas.width / canvas.height, 0.5, 420);
+      const view = M4.lookAt(eye, target, [0, 1, 0]);
+      const vp = M4.mul(proj, view);
+      state.invVP = M4.invert(vp);
+
+      gl.uniform3fv(loc.uSunDir, sky.sunDir);
+      gl.uniform3fv(loc.uSunCol, sky.sunCol);
+      gl.uniform3fv(loc.uAmbient, sky.ambient);
+      gl.uniform3fv(loc.uSkyTop, sky.skyTop);
+      gl.uniform3fv(loc.uSkyHoriz, sky.skyHoriz);
+      gl.uniform1f(loc.uDayF, sky.dayF);
+      gl.uniform1f(loc.uFogNear, 72.0);
+      gl.uniform1f(loc.uFogFar, 225.0);
+      gl.uniform3fv(loc.uCamPos, eye);
+      gl.uniform1f(loc.uTime, state.time);
+
+      const lights = [];
+      const nightGlow = 1.0 - sky.dayF * 0.72;
+      const flick = Math.sin(state.time * 12) * 0.16;
+      lights.push([p.x, p.y + 3.2, p.z, (2.4 + flick) * nightGlow]);
+      for (const f of state.fires) { if (f.lit && lights.length < 8) lights.push([f.x, f.y + 2.2, f.z, 4.0 + flick]); }
+      if (state.goalZone && lights.length < 8) lights.push([state.goalZone.x, state.goalZone.y + 3, state.goalZone.z, 2.8]);
+      if (state.bortePos && lights.length < 8) lights.push([state.bortePos.x, state.bortePos.y + 3, state.bortePos.z, 2.8]);
+      for (let i = 0; i < 8; i++) {
+        const L = lights[i] || [0,0,0,0];
+        gl.uniform4f(loc.uLights[i], L[0], L[1], L[2], L[3]);
+      }
+
+      // 1. Sky Dome (behind everything)
+      gl.depthMask(false);
+      bindAndDraw(MESH.sky, M4.trs(p.x, 0, p.z, 0, 1, 1, 1), vp, 2.0);
+      if (sky.dayF < 0.35) {
+        for (const st of state.stars) {
+          bindAndDraw(MESH.box, M4.trs(p.x + Math.cos(st.a)*180, st.el*130, p.z + Math.sin(st.a)*180, 0, 0.7, 0.7, 0.7), vp, 4.0, null, 0, [1, 0.96, 0.85]);
+        }
+      }
+      gl.depthMask(true);
+
+      // 2. Drifting 3D Clouds
+      const clCol = [0.75 + sky.dayF * 0.25, 0.72 + sky.dayF * 0.26, 0.76 + sky.dayF * 0.22];
+      for (const cl of state.clouds) {
+        bindAndDraw(MESH.cloud, M4.trs(cl.x, cl.y, cl.z, 0, cl.sx, cl.sy, cl.sz), vp, 0, null, 0, clCol);
+        bindAndDraw(MESH.cloud, M4.trs(cl.x + cl.sx*0.45, cl.y - 0.6, cl.z + 1.5, 0, cl.sx*0.65, cl.sy*0.75, cl.sz*0.7), vp, 0, null, 0, clCol);
+      }
+
+      // 3. Textured Mountains, Valleys & Steppe Terrain
+      if (state.terrainMesh) bindAndDraw(state.terrainMesh, M4.create(), vp, 0, TEX.terrain);
+
+      // 4. Wooden Bridges
+      for (const br of state.bridges) {
+        const ang = Math.atan2(riverCenterZ(br.x + 2) - riverCenterZ(br.x - 2), 4);
+        bindAndDraw(MESH.bridge, M4.trs(br.x, 0.25, br.z, -ang, 1, 1, 1), vp, 0, TEX.wood);
+      }
+
+      // 5. Swaying Steppe Grass Tufts
+      for (const tf of state.tufts) {
+        if (Math.hypot(tf.x - p.x, tf.z - p.z) < 75) {
+          const sway = Math.sin(state.time * 2.4 + tf.x * 0.3) * 0.14;
+          bindAndDraw(MESH.grass, M4.trsFull(tf.x, tf.y, tf.z, sway, tf.x, tf.s, tf.s, tf.s), vp);
+        }
+      }
+
+      // 6. Trees, Rocks & Gers (with ground shadows)
+      for (const pr of state.props) {
+        const m = M4.trs(pr.x, pr.y, pr.z, pr.ry || 0, pr.s, pr.s, pr.s);
+        if (pr.type === "tree") {
+          drawShadow(vp, pr.x, pr.y, pr.z, 2.2 * pr.s, 2.2 * pr.s);
+          const sway = Math.sin(state.time * 1.5 + pr.x) * 0.03;
+          bindAndDraw(MESH.tree, M4.trsFull(pr.x, pr.y, pr.z, sway, pr.ry || 0, pr.s, pr.s, pr.s), vp, 0, TEX.terrain);
+        } else if (pr.type === "rock") {
+          drawShadow(vp, pr.x, pr.y, pr.z, 1.8 * pr.s, 1.6 * pr.s);
+          bindAndDraw(MESH.rock, m, vp, 0, TEX.terrain);
+        } else {
+          drawShadow(vp, pr.x, pr.y, pr.z, 4.9, 4.9);
+          bindAndDraw(MESH.yurt, m, vp, 0, TEX.felt);
+        }
+      }
+
+      if (state.goalZone) {
+        const gz = state.goalZone;
+        drawShadow(vp, gz.x, gz.y, gz.z, 5.8, 5.8);
+        bindAndDraw(MESH.yurt, M4.trs(gz.x, gz.y, gz.z, 0, 1.25, 1.25, 1.25), vp, 0, TEX.felt, 0, [0.68, 1.0, 0.74]);
+      }
+
+      for (const f of state.fires) {
+        bindAndDraw(MESH.rock, M4.trs(f.x, f.y, f.z, 0, 0.85, 0.45, 0.85), vp, 0, TEX.wood, 0, [0.5, 0.35, 0.22]);
+        if (f.lit) {
+          const fh = 2.6 + Math.sin(state.time * 16 + f.x) * 0.5;
+          bindAndDraw(MESH.box, M4.trs(f.x, f.y + fh * 0.5, f.z, state.time * 3, 1.0, fh, 1.0), vp, 4.0, null, 0, [1.0, 0.55, 0.14]);
+        }
+      }
+
+      for (const pk of state.pickups) {
+        if (pk.collected) continue;
+        const bob = Math.sin(state.time * 4 + pk.x) * 0.35;
+        const col = pk.kind === "airag" ? [0.35, 0.95, 0.6] : [1.0, 0.85, 0.25];
+        bindAndDraw(MESH.box, M4.trs(pk.x, pk.y + 1.4 + bob, pk.z, state.time * 2, 0.85, 1.15, 0.85), vp, 0, null, 0.35, col);
+      }
+
+      for (const h of state.horses) {
+        if (h.rescued) continue;
+        drawShadow(vp, h.x, h.y, h.z, 1.35, 1.9);
+        const bob = Math.abs(Math.sin(h.gallop)) * 0.14;
+        bindAndDraw(MESH.horseBody, M4.trs(h.x, h.y + bob, h.z, h.ry, 1, 1, 1), vp, 0, TEX.coat, 0.05, [0.96, 0.91, 0.82]);
+      }
+
+      if (state.bortePos) {
+        const bp = state.bortePos;
+        drawShadow(vp, bp.x, bp.y, bp.z, 5.2, 5.2);
+        bindAndDraw(MESH.yurt, M4.trs(bp.x, bp.y, bp.z, 0, 1.1, 1.1, 1.1), vp, 0, TEX.felt, 0.12, [1, 0.88, 0.92]);
+      }
+
+      for (const al of state.allies) drawRider3D(vp, al.x, al.y, al.z, al.ry, al.color, [0.46, 0.32, 0.2], al.gallop, 1);
+      for (const en of state.enemies) {
+        const bCol = en.archer ? [0.52, 0.24, 0.66] : [0.72, 0.20, 0.16];
+        drawRider3D(vp, en.x, en.y, en.z, en.ry, bCol, [0.22, 0.16, 0.12], en.gallop, 1, en.hitFlash);
+      }
+      if (state.boss) {
+        const b = state.boss;
+        drawRider3D(vp, b.x, b.y, b.z, b.ry, b.color, [0.15, 0.10, 0.07], b.gallop, 1.45, b.hitFlash);
+      }
+      if (state.player) {
+        const flash = p.invuln > 0 && Math.floor(state.time * 20) % 2 === 0 ? 0.85 : 0;
+        drawRider3D(vp, p.x, p.y, p.z, p.ry, [0.88, 0.68, 0.26], [0.54, 0.36, 0.20], p.gallop, 1.05, flash);
+        bindAndDraw(MESH.box, M4.trs(p.aimX, getGroundY(p.aimX, p.aimZ) + 0.15, p.aimZ, state.time * 2, 1.1, 0.08, 1.1), vp, 4.0, null, 0, [1, 0.85, 0.35]);
+      }
+
+      // Realistic 3D Composite Arrows following ballistic arc
+      for (const ar of state.arrows) {
+        const horiz = Math.hypot(ar.vx, ar.vz) || 1;
+        const pitch = -Math.atan2(ar.vy, horiz);
+        // Draw wooden shaft+broadhead+fletching composite
+        bindAndDraw(MESH.arrow, M4.trsFull(ar.x, ar.y, ar.z, pitch, ar.ry, 1.0, 1.0, 1.0), vp, 0, TEX.wood, 0, ar.col);
+      }
+
+      for (const pt of state.particles) {
+        bindAndDraw(MESH.box, M4.trs(pt.x, pt.y, pt.z, 0, pt.size, pt.size, pt.size), vp, 4.0, null, 0, pt.col);
+      }
+
+      // Fresnel Reflective Water Plane
+      bindAndDraw(MESH.water, M4.create(), vp, 1.0);
+
+      if (state.mode === "playing") renderLabelsAndMinimap(vp);
+      else document.getElementById("labels-layer").innerHTML = "";
+    }
+
+    function projectToScreen(vp, x, y, z) {
+      const w = vp[3]*x + vp[7]*y + vp[11]*z + vp[15];
+      if (w <= 0.01) return null;
+      const nx = (vp[0]*x + vp[4]*y + vp[8]*z + vp[12]) / w;
+      const ny = (vp[1]*x + vp[5]*y + vp[9]*z + vp[13]) / w;
+      return { sx: (nx*0.5+0.5)*canvas.width, sy: (1-(ny*0.5+0.5))*canvas.height };
+    }
+
+    const mmCanvas = document.getElementById("minimap");
+    const mmCtx = mmCanvas.getContext("2d");
+
+    function renderLabelsAndMinimap(vp) {
+      const layer = document.getElementById("labels-layer");
+      let html = "";
+      const addTag = (x, y, z, txt) => {
+        const sc = projectToScreen(vp, x, y, z);
+        if (sc && sc.sx > 0 && sc.sx < canvas.width && sc.sy > 0 && sc.sy < canvas.height) {
+          html += `<div class="tag-3d" style="left:${sc.sx}px;top:${sc.sy}px;">${txt}</div>`;
+        }
+      };
+      if (state.player) addTag(state.player.x, state.player.y + 3.6, state.player.z, lang === "mn" ? "Тэмүжин" : "Temüjin");
+      state.allies.forEach(al => addTag(al.x, al.y + 3.5, al.z, al.name));
+      if (state.boss) addTag(state.boss.x, state.boss.y + 4.9, state.boss.z, state.boss.name[lang]);
+      if (state.goalZone) addTag(state.goalZone.x, state.goalZone.y + 5.2, state.goalZone.z, "🟢 Сорхан-Шар");
+      if (state.bortePos) addTag(state.bortePos.x, state.bortePos.y + 4.8, state.bortePos.z, "👸 Бөртэ Үжин");
+      for (const fl of state.floats) {
+        const sc = projectToScreen(vp, fl.x, fl.y, fl.z);
+        if (sc) html += `<div class="float-3d" style="left:${sc.sx}px;top:${sc.sy}px;color:${fl.color};opacity:${clamp(fl.life,0,1)};">${fl.text}</div>`;
+      }
+      layer.innerHTML = html;
+
+      const mw = mmCanvas.width, mh = mmCanvas.height;
+      mmCtx.clearRect(0, 0, mw, mh);
+      const toM = (x, z) => [((x + WORLD_HALF) / (WORLD_HALF * 2)) * mw, ((z + WORLD_HALF) / (WORLD_HALF * 2)) * mh];
+
+      mmCtx.strokeStyle = "#3578a3"; mmCtx.lineWidth = 4; mmCtx.beginPath();
+      for (let x = -WORLD_HALF; x <= WORLD_HALF; x += 12) {
+        const [mx, mz] = toM(x, riverCenterZ(x));
+        if (x === -WORLD_HALF) mmCtx.moveTo(mx, mz); else mmCtx.lineTo(mx, mz);
+      }
+      mmCtx.stroke();
+
+      state.lakes.forEach(lk => {
+        const [lx, lz] = toM(lk.x, lk.z); mmCtx.fillStyle = "#3578a3";
+        mmCtx.beginPath(); mmCtx.ellipse(lx, lz, lk.rx * 0.48, lk.ry * 0.48, 0, 0, Math.PI * 2); mmCtx.fill();
+      });
+      state.mountains.forEach(m => {
+        const [mx, mz] = toM(m.x, m.z); mmCtx.fillStyle = "#8a7a68";
+        mmCtx.beginPath(); mmCtx.arc(mx, mz, m.r * 0.25, 0, Math.PI * 2); mmCtx.fill();
+      });
+      const dot = (x, z, col, r = 2.6) => {
+        const [dx, dz] = toM(x, z); mmCtx.fillStyle = col;
+        mmCtx.beginPath(); mmCtx.arc(dx, dz, r, 0, Math.PI * 2); mmCtx.fill();
+      };
+      if (state.goalZone) dot(state.goalZone.x, state.goalZone.z, "#5cd68d", 4);
+      state.pickups.forEach(pk => !pk.collected && pk.kind === "quest_arrow" && dot(pk.x, pk.z, "#ffd97d", 3));
+      state.horses.forEach(h => !h.rescued && dot(h.x, h.z, "#ffffff", 3));
+      state.fires.forEach(f => dot(f.x, f.z, f.lit ? "#ff8c28" : "#888", 3));
+      state.enemies.forEach(en => dot(en.x, en.z, "#e3574b", 2.2));
+      if (state.boss) dot(state.boss.x, state.boss.z, "#ff2e2e", 4.5);
+      if (state.bortePos) dot(state.bortePos.x, state.bortePos.z, "#ff99cc", 3.5);
+      if (state.player) dot(state.player.x, state.player.z, "#4da6ff", 3.8);
+    }
+
+    /* =========================================================
+       11. HUD & MENUS
+       ========================================================= */
+    const overlay = document.getElementById("overlay");
+    const card = document.getElementById("overlay-card");
+
+    function setHudVisible(vis) {
+      document.getElementById("hud-top").style.display = vis ? "flex" : "none";
+      document.getElementById("hud-bottom").style.display = vis ? "flex" : "none";
+      document.getElementById("minimap").style.display = vis ? "block" : "none";
+      if (!vis) document.getElementById("boss-wrap").classList.remove("show");
+    }
+
+    function updateHudLabels() {
+      document.getElementById("lbl-hp").textContent = tr("hp");
+      document.getElementById("lbl-st").textContent = tr("st");
+      document.getElementById("sk-dash").textContent = tr("dash");
+      document.getElementById("sk-1").textContent = tr("sk1");
+      document.getElementById("sk-2").textContent = tr("sk2");
+      document.getElementById("sk-3").textContent = tr("sk3");
+    }
+
+    function updateHudValues() {
+      const p = state.player, cfg = STAGES[state.stageIdx];
+      document.getElementById("hp-fill").style.width = (p.hp / p.maxHp * 100) + "%";
+      document.getElementById("hp-val").textContent = Math.ceil(p.hp);
+      document.getElementById("st-fill").style.width = (p.stamina / p.maxStamina * 100) + "%";
+      document.getElementById("st-val").textContent = Math.floor(p.stamina);
+      document.getElementById("lbl-score").textContent = `${tr("score")}: ${state.score}`;
+      document.getElementById("lbl-allies").textContent = `${tr("allies")}: ${state.allies.length}`;
+      document.getElementById("obj-stage").textContent = cfg.name[lang];
+
+      const dtTime = state.dayTime;
+      document.getElementById("btn-time").textContent =
+        dtTime < 0.16 || dtTime >= 0.84 ? tr("tNight") :
+        dtTime < 0.34 ? tr("tDawn") :
+        dtTime < 0.66 ? tr("tDay") : tr("tDusk");
+
+      let obj = "";
+      if (cfg.type === "escape") {
+        const got = state.pickups.filter(x => x.kind === "quest_arrow" && x.collected).length;
+        obj = got < cfg.targetPickups ? `🏹 ${got}/${cfg.targetPickups} • ${tr("reachSafe")}` : `🟢 ${tr("reachSafe")}`;
+      } else if (cfg.type === "horses") {
+        obj = `🐎 ${tr("horsesLeft")}: ${state.horses.filter(h => h.rescued).length} / ${cfg.targetHorses}`;
+      } else if (cfg.type === "fires_boss") {
+        const lit = state.fires.filter(f => f.lit).length;
+        obj = lit < cfg.targetFires ? `🔥 ${tr("needCampfires")}: ${lit} / ${cfg.targetFires}` : `⚔️ ${tr("defeatBoss")}`;
+      } else if (cfg.id === 2) {
+        obj = state.boss ? `⚔️ ${tr("rescueBorte")}` : `👸 ${lang === "mn" ? "Бөртэ Үжин рүү оч!" : "Reach Lady Börte!"}`;
+      } else {
+        obj = `⚔️ ${tr("defeatBoss")} (${tr("enemiesLeft")}: ${state.enemies.length})`;
+      }
+      document.getElementById("obj-text").textContent = obj;
+
+      const setCd = (id, v) => {
+        const el = document.getElementById(id);
+        if (v > 0.05) { el.style.display = "grid"; el.textContent = v.toFixed(1); } else el.style.display = "none";
+      };
+      setCd("cd-dash", p.dashCd); setCd("cd-1", p.cd1); setCd("cd-2", p.cd2); setCd("cd-3", p.cd3);
+
+      const bw = document.getElementById("boss-wrap");
+      if (state.boss && state.boss.active) {
+        bw.classList.add("show");
+        document.getElementById("boss-name").textContent = state.boss.name[lang];
+        document.getElementById("boss-hp-text").textContent = `${Math.max(0, Math.ceil(state.boss.hp))} / ${state.boss.maxHp}`;
+        document.getElementById("boss-fill").style.width = (Math.max(0, state.boss.hp) / state.boss.maxHp * 100) + "%";
+      } else bw.classList.remove("show");
+    }
+
+    function showMainMenu() {
+      state.mode = "menu";
+      if (!state.terrainMesh) {
+        state.mountains = [{ x: -55, z: -55, r: 30, h: 17 }, { x: 50, z: -60, r: 34, h: 20 }];
+        state.lakes = [{ x: -20, z: 45, rx: 20, ry: 14 }];
+        state.bridges = [{ x: -45, z: riverCenterZ(-45) }, { x: 45, z: riverCenterZ(45) }];
+        state.terrainMesh = buildTerrainMesh(false);
+        buildClouds();
+      }
+      setHudVisible(false);
+      overlay.classList.remove("hidden");
+      card.innerHTML = `
+        <h1>${tr("title")}</h1>
+        <p class="sub">${tr("subtitle")}</p>
+        <div class="parchment-note">${tr("introNote")}</div>
+        <div class="controls-grid">
+          <div class="ctrl-item">${tr("ctrlMove")}</div>
+          <div class="ctrl-item">${tr("ctrlShoot")}</div>
+          <div class="ctrl-item">${tr("ctrlCam")}</div>
+          <div class="ctrl-item">${tr("ctrlSkill")}</div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <button class="btn-main" id="btn-play" type="button">${tr("playBtn")}</button>
+        </div>
+        <div style="font-size:0.82rem; color:var(--muted); margin-bottom:8px;">${tr("selectStage")}</div>
+        <div class="stage-select">
+          ${STAGES.map((s, idx) => `<button class="stage-chip" data-stage="${idx}" type="button">${s.name[lang]}</button>`).join("")}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:center;">
+          <button class="btn-ghost" id="menu-lang" type="button">🌐 ${lang === "mn" ? "English" : "Монгол"}</button>
+          <button class="btn-ghost" id="menu-sound" type="button">${Sound.on ? "🔊 Дуу Нээлттэй" : "🔇 Дуу Хаалттай"}</button>
+        </div>
+      `;
+      document.getElementById("btn-play").onclick = () => { Sound.ensure(); state.score = 0; startStage(0); };
+      document.querySelectorAll("[data-stage]").forEach(b => {
+        b.onclick = () => { Sound.ensure(); state.score = 0; startStage(Number(b.dataset.stage)); };
+      });
+      document.getElementById("menu-lang").onclick = () => { lang = lang === "mn" ? "en" : "mn"; showMainMenu(); };
+      document.getElementById("menu-sound").onclick = () => { Sound.toggle(); showMainMenu(); };
+    }
+
+    function showStageIntro() {
+      const cfg = STAGES[state.stageIdx];
+      state.mode = "intro"; setHudVisible(false); overlay.classList.remove("hidden");
+      card.innerHTML = `
+        <div style="color:var(--gold); font-size:0.85rem; margin-bottom:6px;">📜 ${cfg.sec}</div>
+        <h1>${cfg.name[lang]}</h1>
+        <div class="parchment-note">${cfg.story[lang]}</div>
+        <button class="btn-main" id="btn-go" type="button">${tr("stageIntroBtn")}</button>
+      `;
+      document.getElementById("btn-go").onclick = () => {
+        state.mode = "playing"; overlay.classList.add("hidden"); setHudVisible(true); Sound.victory();
+      };
+    }
+
+    function showPause() {
+      state.mode = "paused"; overlay.classList.remove("hidden");
+      card.innerHTML = `
+        <h1>${tr("paused")}</h1>
+        <div class="controls-grid">
+          <div class="ctrl-item">${tr("ctrlMove")}</div>
+          <div class="ctrl-item">${tr("ctrlShoot")}</div>
+          <div class="ctrl-item">${tr("ctrlCam")}</div>
+          <div class="ctrl-item">${tr("ctrlSkill")}</div>
+        </div>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn-main" id="p-resume" type="button">${tr("resume")}</button>
+          <button class="btn-ghost" id="p-restart" type="button">${tr("restartStage")}</button>
+          <button class="btn-ghost" id="p-menu" type="button">${tr("mainMenu")}</button>
+        </div>
+      `;
+      document.getElementById("p-resume").onclick = () => { state.mode = "playing"; overlay.classList.add("hidden"); };
+      document.getElementById("p-restart").onclick = () => startStage(state.stageIdx);
+      document.getElementById("p-menu").onclick = showMainMenu;
+    }
+
+    function showStageClear() {
+      Sound.victory();
+      if (state.stageIdx >= STAGES.length - 1) {
+        state.mode = "victory"; setHudVisible(false); overlay.classList.remove("hidden");
+        card.innerHTML = `
+          <h1>🏆 ${tr("victoryTitle")}</h1>
+          <div class="parchment-note">${tr("victoryText")}</div>
+          <p class="sub">⭐ ${tr("score")}: <b style="color:var(--gold-bright);">${state.score}</b></p>
+          <div style="display:flex; gap:12px; justify-content:center;">
+            <button class="btn-main" id="v-again" type="button">${tr("playAgain")}</button>
+            <button class="btn-ghost" id="v-menu" type="button">${tr("mainMenu")}</button>
+          </div>
+        `;
+        document.getElementById("v-again").onclick = () => { state.score = 0; startStage(0); };
+        document.getElementById("v-menu").onclick = showMainMenu;
+        return;
+      }
+      state.mode = "stageclear"; setHudVisible(false); overlay.classList.remove("hidden");
+      card.innerHTML = `
+        <h1>✨ ${tr("stageClear")}</h1>
+        <p class="sub">${STAGES[state.stageIdx].name[lang]} — ⭐ ${tr("score")}: <b style="color:var(--gold-bright);">${state.score}</b></p>
+        <button class="btn-main" id="btn-next-st" type="button">${tr("nextStage")}</button>
+      `;
+      document.getElementById("btn-next-st").onclick = () => startStage(state.stageIdx + 1);
+    }
+
+    function showGameOver() {
+      state.mode = "gameover"; setHudVisible(false); overlay.classList.remove("hidden");
+      card.innerHTML = `
+        <h1 style="color:#ff7b72;">${tr("gameOver")}</h1>
+        <p class="sub">⭐ ${tr("score")}: ${state.score}</p>
+        <div style="display:flex; gap:12px; justify-content:center;">
+          <button class="btn-main" id="g-retry" type="button">${tr("retry")}</button>
+          <button class="btn-ghost" id="g-menu" type="button">${tr("mainMenu")}</button>
+        </div>
+      `;
+      document.getElementById("g-retry").onclick = () => startStage(state.stageIdx);
+      document.getElementById("g-menu").onclick = showMainMenu;
+    }
+
+    /* =========================================================
+       12. BOOT & MAIN LOOP
+       ========================================================= */
+    initTextures();
+    initMeshes();
+    updateHudLabels();
+    showMainMenu();
+
+    let lastTs = performance.now();
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      if (state.mode === "menu") {
+        state.time += dt;
+        state.dayTime = (state.dayTime + dt / 28) % 1;
+        state.camYaw += dt * 0.14;
+        state.clouds.forEach(c => { c.x += c.spd * dt; if (c.x > 180) c.x = -180; });
+      } else {
+        update(dt);
+      }
+      Sound.tick(dt, state.mode, state.player, state.time);
+      render3D();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
